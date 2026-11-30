@@ -1,5 +1,6 @@
 import { buildReportingContext } from "./reporting-context.mjs";
 import { PROMPT_VERSION, INSTRUCTIONS } from "./prompt.mjs";
+import { selectMessagingReferences } from "./messaging-references.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const schema={type:"object",additionalProperties:false,required:["disposition","caption","claims","uncertainties"],properties:{
@@ -20,10 +21,12 @@ export function validateResult(result,ids){
  if(result.disposition==="hold"&&(result.caption.trim()||!result.uncertainties.length))throw Error("invalid_hold");
  return {disposition:result.disposition,caption:result.caption,claims:result.claims.map(c=>({claim:c.claim,source_ids:c.source_ids})),uncertainties:result.uncertainties};
 }
-export async function generateCaption({sourceIds,db,model,complete}){
+export async function generateCaption({sourceIds,messageIds=[],db,model,complete}){
  const ids=ensureIds(sourceIds);
+ const selected=messageIds.length?ensureIds(messageIds):selectMessagingReferences(messageIds,[]);
  if(typeof model!=="string"||!model.trim())throw Error("model_not_configured");
- const [sources,prefs,corrections]=await Promise.all([db.sources(ids),db.preferences(),db.corrections(ids)]);
+ const [sources,prefs,corrections,bankRows]=await Promise.all([db.sources(ids),db.preferences(),db.corrections(ids),selected.length?db.messages(selected):[]]);
+ const messagingReferences=selectMessagingReferences(selected,bankRows);
  if(!Array.isArray(sources)||sources.length!==ids.length||ids.some(id=>!sources.some(s=>s.id===id&&s.revoked_at===null&&s.verified_at&&s.verified_by&&typeof s.facts==="string"&&s.facts.trim())))throw Error("verified_sources_unavailable");
  const context=buildReportingContext({
    sourceRefs:ids,
@@ -33,12 +36,12 @@ export async function generateCaption({sourceIds,db,model,complete}){
  const snapshot={...context,sources:sources.map(s=>({id:s.id,source_ref:s.source_ref,facts:s.facts,verified_at:s.verified_at}))};
  const result=validateResult(await complete({model,instructions:INSTRUCTIONS,input:JSON.stringify(snapshot),schema}),ids);
  // Recheck immutable source/correction snapshot and preference values before saving; any change requires a new draft.
- const [s2,p2,c2]=await Promise.all([db.sources(ids),db.preferences(),db.corrections(ids)]);
+ const [s2,p2,c2,m2]=await Promise.all([db.sources(ids),db.preferences(),db.corrections(ids),selected.length?db.messages(selected):[]]);
  const stable=rows=>JSON.stringify([...rows].sort((a,b)=>String(a.id??a.preference_key).localeCompare(String(b.id??b.preference_key))));
- if(stable(sources)!==stable(s2)||stable(prefs)!==stable(p2)||stable(corrections)!==stable(c2))throw Error("context_changed_retry");
- const saved=await db.save({source_ids:ids,context_snapshot:snapshot,result,prompt_version:PROMPT_VERSION,model,status:"review"});
+ if(stable(sources)!==stable(s2)||stable(prefs)!==stable(p2)||stable(corrections)!==stable(c2)||stable(bankRows)!==stable(m2))throw Error("context_changed_retry");
+ const saved=await db.save({source_ids:ids,context_snapshot:{...snapshot,messaging_references:messagingReferences},result,prompt_version:PROMPT_VERSION,model,status:"review"});
  if(!saved?.id)throw Error("draft_not_persisted");
- return {draft_id:saved.id,prompt_version:PROMPT_VERSION,status:"review",...result,requires_human_review:true,ready_to_stage:false};
+ return {draft_id:saved.id,prompt_version:PROMPT_VERSION,status:"review",...result,messaging_references:messagingReferences,requires_human_review:true,ready_to_stage:false};
 }
 export function createRestStore({url,key,request=fetch}){
  const base=url.replace(/\/$/,"")+"/rest/v1/";
@@ -52,6 +55,7 @@ export function createRestStore({url,key,request=fetch}){
   sources:ids=>call("caption_context_sources",{select:"id,source_ref,facts,verified_by,verified_at,revoked_at",id:"in.("+ids.join(",")+")",revoked_at:"is.null"}),
   preferences:()=>call("caption_context_preferences",{select:"preference_key,preference_value,confirmed_by,confirmed_at"}),
   corrections:ids=>call("caption_context_corrections",{select:"id,source_id,field,corrected_value,verified_by,verified_at,revoked_at",source_id:"in.("+ids.join(",")+")",revoked_at:"is.null"}),
+  messages:ids=>call("message_bank_items",{select:"id,status,wording_locked,claim_type,verification_status,exact_text,caption_exact,source_url,source_reference,language_code,updated_at",id:"in.("+ids.join(",")+")",status:"eq.approved",wording_locked:"eq.true"}),
   save:async body=>(await call("caption_context_drafts",{select:"id"},body))[0]
  };
 }
