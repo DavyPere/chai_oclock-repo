@@ -4,6 +4,8 @@ on:
     branches: [drive-editorial-v2]
     paths:
       - 'docs/drive-editorial-v2/**'
+      - 'scripts/**'
+      - 'supabase/functions/caption-generation-v2/**'
       - '.github/workflows/drive-editorial-test.yml'
   workflow_dispatch:
 permissions:
@@ -45,3 +47,13 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/drive-editorial-v2/schema-proposal.sql
           psql -v ON_ERROR_STOP=1 -f docs/drive-editorial-v2/edition-rpc.sql
           psql -v ON_ERROR_STOP=1 -f docs/drive-editorial-v2/edition-rpc-test.sql
+
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test isolated modules without production secrets
+        run: node --test scripts/drive-media-reader.test.mjs scripts/reporting-context.test.mjs scripts/caption-generation-v2.test.mjs
