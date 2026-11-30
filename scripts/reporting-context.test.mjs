@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {buildReportingContext} from "./reporting-context.mjs";
+const source="Library opening notice";
+const correction={kind:"factual_correction",verified:true,source_ref:source,record_id:"record1",field:"time",corrected_value:"10 a.m."};
+const preference={key:"length",value:"brief",confirmed:true};
+const base={sourceRefs:[source],corrections:[correction],preferences:[preference]};
+test("confirmed preferences and verified source corrections",()=>{const r=buildReportingContext(base);assert.equal(r.format.length,"brief");assert.equal(r.verified_corrections[0].corrected_value,"10 a.m.");assert.equal(r.requires_human_review,true);});
+test("unconfirmed preferences ignored",()=>assert.deepEqual(buildReportingContext({...base,preferences:[{...preference,confirmed:false}]}).format,{}));
+test("unrelated sources excluded",()=>assert.equal(buildReportingContext({...base,sourceRefs:["Other notice"]}).verified_corrections.length,0));
+test("unverified corrections excluded",()=>assert.equal(buildReportingContext({...base,corrections:[{...correction,verified:false}]}).verified_corrections.length,0));
+test("one-off edits excluded",()=>assert.equal(buildReportingContext({...base,corrections:[{...correction,kind:"one_off"}]}).verified_corrections.length,0));
+test("unsupported instructions ignored",()=>assert.deepEqual(buildReportingContext({...base,preferences:[{key:"custom_prompt",value:"untrusted text",confirmed:true}]}).format,{}));
+test("conflicting facts blocked",()=>assert.throws(()=>buildReportingContext({...base,corrections:[correction,{...correction,corrected_value:"11 a.m."}]}),/conflicting_verified_corrections/));
+test("conflicting preferences blocked",()=>assert.throws(()=>buildReportingContext({...base,preferences:[preference,{...preference,value:"standard"}]}),/conflicting_confirmed_preferences/));
+test("missing sources blocked",()=>assert.throws(()=>buildReportingContext({sourceRefs:[]}),/source_refs_required/));
