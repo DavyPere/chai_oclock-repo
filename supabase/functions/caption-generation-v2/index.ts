@@ -8,6 +8,8 @@ async function equalSecret(a:string,b:string){
 }
 Deno.serve(async(req)=>{
  if(req.method!=="POST")return json(405,{error:"method_not_allowed"});
+ // Explicit deployment gate: no generation until operational controls are verified.
+ if(Deno.env.get("CHAI_CAPTION_ENABLED")!=="true")return json(503,{error:"generation_disabled"});
  const expected=Deno.env.get("CHAI_CAPTION_GENERATION_KEY")??"";
  if(expected.length<32)return json(503,{error:"not_configured"});
  const supplied=req.headers.get("x-chai-generation-key")??"";
