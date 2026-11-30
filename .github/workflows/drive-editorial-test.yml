@@ -56,4 +56,4 @@ jobs:
         with:
           node-version: '22'
       - name: Test isolated modules without production secrets
-        run: node --test scripts/drive-media-reader.test.mjs scripts/reporting-context.test.mjs scripts/caption-generation-v2.test.mjs
+        run: node --test scripts/drive-media-reader.test.mjs scripts/reporting-context.test.mjs scripts/caption-generation-v2.test.mjs scripts/caption-providers-v2.test.mjs
