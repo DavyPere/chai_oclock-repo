@@ -39,7 +39,7 @@ export async function generateCaption({sourceIds,messageIds=[],db,model,complete
  const [s2,p2,c2,m2]=await Promise.all([db.sources(ids),db.preferences(),db.corrections(ids),selected.length?db.messages(selected):[]]);
  const stable=rows=>JSON.stringify([...rows].sort((a,b)=>String(a.id??a.preference_key).localeCompare(String(b.id??b.preference_key))));
  if(stable(sources)!==stable(s2)||stable(prefs)!==stable(p2)||stable(corrections)!==stable(c2)||stable(bankRows)!==stable(m2))throw Error("context_changed_retry");
- const saved=await db.save({source_ids:ids,context_snapshot:{...snapshot,messaging_references:messagingReferences},result,prompt_version:PROMPT_VERSION,model,status:"review"});
+ const saved=await db.save({source_ids:ids,context_snapshot:{...snapshot,messaging_references:messagingReferences},result,prompt_version:PROMPT_VERSION,model,status:"review"},{sources,preferences:prefs,corrections,messages:bankRows});
  if(!saved?.id)throw Error("draft_not_persisted");
  return {draft_id:saved.id,prompt_version:PROMPT_VERSION,status:"review",...result,messaging_references:messagingReferences,requires_human_review:true,ready_to_stage:false};
 }
@@ -56,7 +56,7 @@ export function createRestStore({url,key,request=fetch}){
   preferences:()=>call("caption_context_preferences",{select:"preference_key,preference_value,confirmed_by,confirmed_at"}),
   corrections:ids=>call("caption_context_corrections",{select:"id,source_id,field,corrected_value,verified_by,verified_at,revoked_at",source_id:"in.("+ids.join(",")+")",revoked_at:"is.null"}),
   messages:ids=>call("message_bank_items",{select:"id,status,wording_locked,claim_type,verification_status,exact_text,caption_exact,source_url,source_reference,language_code,updated_at",id:"in.("+ids.join(",")+")",status:"eq.approved",wording_locked:"eq.true"}),
-  save:async body=>(await call("caption_context_drafts",{select:"id"},body))[0]
+  save:async (body,expected)=>{const rows=await call("rpc/caption_context_save_checked",{},{p_draft:body,p_expected:expected});if(!rows[0]?.id)throw Error("context_changed_retry");return rows[0];}
  };
 }
 export function createOpenAICompleter({key,request=fetch}){
