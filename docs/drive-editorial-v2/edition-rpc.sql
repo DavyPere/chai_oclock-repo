@@ -2,6 +2,8 @@
 begin;
 alter table public.editorial_editions add constraint editorial_one_slot unique (edition_date,edition);
 alter table public.editorial_review_events add column event_seq bigint generated always as identity;
+alter table public.editorial_review_events add column source_accuracy_confirmed boolean not null default false;
+alter table public.editorial_review_events add column image_permission_confirmed boolean not null default false;
 grant usage, select on sequence public.editorial_review_events_event_seq_seq to service_role;
 create function public.editorial_edition_action(p_action text,p_body jsonb,p_actor text)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
@@ -71,8 +73,8 @@ begin
       p_body->'source_accuracy_confirmed' is distinct from 'true'::jsonb or
       p_body->>'drive_file_id' is distinct from e.drive_file_id
    ) then raise exception 'review_confirmation_required' using errcode='22023'; end if;
-   insert into public.editorial_review_events(edition_id,revision_id,decision,feedback_kind,feedback,reviewer)
-   values(e.id,r.id,v_decision,coalesce(p_body->>'feedback_kind','none'),p_body->>'feedback',p_actor)
+   insert into public.editorial_review_events(edition_id,revision_id,decision,feedback_kind,feedback,reviewer,source_accuracy_confirmed,image_permission_confirmed)
+   values(e.id,r.id,v_decision,coalesce(p_body->>'feedback_kind','none'),p_body->>'feedback',p_actor,v_decision='approve',v_decision='approve')
    returning id into v_event_id;
    return jsonb_build_object('edition_id',e.id,'revision_id',r.id,'review_event_id',v_event_id,
       'status',case when v_decision='approve' then 'approved' else 'rejected' end);
