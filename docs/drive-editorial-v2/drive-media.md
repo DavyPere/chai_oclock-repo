@@ -1,0 +1,8 @@
+# Read-only media adapter
+The existing image library contains nested folders. The server-side adapter scripts/drive-media-reader.mjs lists one authorized folder at a time and retrieves JPEG, PNG and WebP bytes after checking the parent chain. It excludes shortcuts and unsupported MIME types, caps files at 12 MiB by default, checks file size and header signatures, and checks the Drive version before and after retrieval. Header checks are not a full image decoder or malware scan.
+
+Use createDriveReader({rootId, getAccessToken, request: fetch}) on the server. Configure rootId in private deployment configuration and inject a short-lived Google access token from a dedicated read-only identity. Never pass the token to iOS or expose Drive links publicly. Use a dedicated service account with Viewer access only to the intended folder and descendants, no domain-wide delegation. Existing ChatGPT Drive access is not the backend credential. Do not share the folder publicly or create a service account key in the repository.
+
+Google API docs: https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list and https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get.
+
+Test: node --test scripts/drive-media-reader.test.mjs. Equivalent mock cases were executed when the module was created; no live Google API request from the backend has been verified. Before deployment, provision the credential, apply a request timeout, verify a real authorized photo and deny a real out-of-scope file, decode and checksum the bytes, bind the exact image version/hash to approval, and integrate with the approved-edition API. Never report ready_to_stage solely because a Drive file ID exists. No changes to production or folder sharing have been made.
