@@ -59,17 +59,3 @@ export function createRestStore({url,key,request=fetch}){
   save:async (body,expected)=>{const rows=await call("rpc/caption_context_save_checked",{},{p_draft:body,p_expected:expected});if(!rows[0]?.id)throw Error("context_changed_retry");return rows[0];}
  };
 }
-export function createOpenAICompleter({key,request=fetch}){
- return async ({model,instructions,input,schema})=>{
-   if(!key)throw Error("generation_not_configured");
-   const response=await request("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,instructions,input,store:false,max_output_tokens:2000,text:{format:{type:"json_schema",name:"factual_caption",strict:true,schema}}}),signal:AbortSignal.timeout(60000),redirect:"error"});
-   if(!response.ok)throw Error("model_request_failed_"+response.status);
-   const data=await response.json();
-   if(data.status!=="completed")throw Error("model_incomplete");
-   const items=(data.output??[]).flatMap(x=>x.type==="message"?(x.content??[]):[]);
-   if(items.some(x=>x.type==="refusal"))throw Error("model_refusal");
-   const parts=items.filter(x=>x.type==="output_text").map(x=>x.text);
-   if(parts.length!==1)throw Error("invalid_model_response");
-   return JSON.parse(parts[0]);
- };
-}
