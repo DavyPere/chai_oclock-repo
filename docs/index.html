@@ -119,6 +119,10 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 .caption-detail-page .review-grid{grid-template-columns:minmax(0,1fr)}
 .caption-detail-page .review-grid .panel{border:1px solid #e1e7e1}
 .caption-detail-page #deskDetails form button{min-height:44px}
+
+.caption-rework-notice{background:#e6f2e8;border:1px solid #c4ddca;border-radius:14px;padding:14px 16px;margin-bottom:16px;color:#234530}
+.caption-rework-notice strong{display:flex;gap:9px;align-items:center}
+.caption-rework-notice p{margin:6px 0 0;font-size:14px}
 </style>
 </head>
 <body>
@@ -826,7 +830,35 @@ function mountRevisionComments(item,article){
   loadComments();
 }
 
+function reworkNotice(item) {
+  const notice=document.createElement("section");
+  notice.className="caption-rework-notice";
+  notice.setAttribute("role","status");
+  const state=item.rework?.status;
+  const title=document.createElement("strong");
+  title.textContent={working:"Reworking caption…",ready:"Revised caption ready",failed:"Caption rework failed"}[state]||"Waiting for rework";
+  notice.append(title);
+  if(state==="working"){
+    const spinner=document.createElement("span");
+    spinner.className="rework-spinner";
+    spinner.setAttribute("aria-hidden","true");
+    title.prepend(spinner);
+  }
+  if(state==="ready"){
+    const link=document.createElement("a");
+    link.className="caption-related-link";
+    link.textContent="Open revised caption";
+    link.href=captionUrl(item.rework.replacement_id);
+    notice.append(link);
+  }else{
+    const detail=document.createElement("p");
+    detail.textContent=state==="working"?"This page checks for updates every 6 seconds.":state==="failed"?"The request is saved. An operator can retry the rework.":"Your request is saved. Rework starts when an operator picks it up.";
+    notice.append(detail);
+  }
+  return notice;
+}
 function renderCaptionDetail(item){const detailBox=desk("deskDetails");
+      if(item.decision==="request_changes")detailBox.append(reworkNotice(item));
       const article=document.createElement("article");
       article.className="review-grid";
       detailBox.append(article);
@@ -861,17 +893,6 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
         line("p",new Date(item.decided_at).toLocaleString());
         if(item.note) line("p",item.note);
-        if(item.decision==="request_changes"){
-          const status=item.rework?.status;
-          const message={working:"Reworking caption…",ready:"Revised caption ready for review",failed:"Rework failed"}[status] || "Change request saved · awaiting rework";
-          const label=line("p",message);label.className="rework-status";label.setAttribute("role","status");
-          if(status==="working"){const spinner=document.createElement("span");spinner.className="rework-spinner";spinner.setAttribute("aria-hidden","true");label.prepend(spinner);}
-          if(status==="ready"){
-            const link=line("a","Open revised caption");
-            link.className="caption-related-link";
-            link.href=captionUrl(item.rework.replacement_id);
-          }
-        }
         return;
       }
       if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");
@@ -896,6 +917,11 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         const decision=event.submitter.value;
         buttons.forEach(b=>b.disabled=true);
         feedback.textContent=decision==="request_changes"?"Saving change request…":"Saving decision…";
+        const savingSpinner=document.createElement("span");
+        savingSpinner.className="rework-spinner";
+        savingSpinner.setAttribute("aria-hidden","true");
+        feedback.classList.add("rework-status");
+        feedback.prepend(savingSpinner);
         try {
           const reply=await api("caption-decision",{method:"POST",body:JSON.stringify({id:item.id,revision:item.revision,reviewer:name.value.trim(),note:note.value,decision})});
           if(reply.res.status===401){show("loginGate");return;}
@@ -903,6 +929,7 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
           if(!reply.res.ok) throw Error();
           await loadCaptionReview();
         } catch {feedback.textContent="Could not confirm the decision. Refresh before trying again.";}
+        finally {savingSpinner.remove();}
       };
       article.append(form);
 }
