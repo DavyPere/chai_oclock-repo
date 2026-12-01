@@ -998,8 +998,10 @@ Deno.serve(async (req: Request) => {
   }
 
   if (req.method === "GET" && action === "caption-review") {
+    const offset=Number(new URL(req.url).searchParams.get("offset")||0);
+    if(!Number.isSafeInteger(offset)||offset<0)return json(req,400,{error:"invalid_offset"});
     const {data,error} = await supabase.from("caption_mobile_review").select("*")
-      .order("decision",{ascending:true,nullsFirst:true}).order("created_at",{ascending:false}).limit(100);
+      .order("created_at",{ascending:false}).order("id").range(offset,offset+99);
     return error ? json(req,500,{error:"queue_unavailable"}) : json(req,200,{items:data});
   }
   if (req.method === "POST" && action === "caption-decision") {
