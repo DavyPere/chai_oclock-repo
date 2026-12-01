@@ -209,7 +209,24 @@ function show(id) {
     document.getElementById("appHeader").classList.remove("hidden");
   }
   if (id === "loginGate" && new URLSearchParams(location.search).get("view")==="captions") {
-    const gate=document.getElementById(id);gate.innerHTML='<span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span><h1>Caption studio</h1><h2>Reviewer access</h2><p>Open your one-time reviewer setup link on this device to see generated captions, approvals and review history.</p>';return;
+    const gate=document.getElementById(id);gate.innerHTML='<span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span><h1>Caption studio</h1><h2>Reviewer access</h2><p>Open your one-time reviewer setup link, or paste it below if you’re using the home-screen app.</p><form id="pwaAccess"><label>One-time reviewer setup link<input class="note" type="url" name="setupLink" autocomplete="off" required></label><button>Authorise this app</button><p role="status"></p></form>';
+    const form=gate.querySelector("#pwaAccess");
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const button=form.querySelector("button");
+      const status=form.querySelector("[role=status]");
+      const field=form.elements.namedItem("setupLink");
+      let token;
+      try{
+        const link=new URL(field.value.trim());
+        if(link.origin!==location.origin||link.pathname!==location.pathname)throw Error();
+        token=link.searchParams.get("setup");
+        if(!token)throw Error();
+      }catch{status.textContent="Paste a current Caption Studio setup link.";return;}
+      field.value="";
+      await authorizeBrowser(token,button,status);
+    };
+    return;
   }
   if (id === "loginGate") {
     document.getElementById("publicGallery").classList.remove("hidden");
@@ -303,19 +320,23 @@ async function loadPublicCreatives() {
   }
 }
 
-async function authorizeBrowser() {
-  const token = setupTokenFromUrl();
-  const button = document.getElementById("setupButton");
-  const message = document.getElementById("setupMessage");
+async function authorizeBrowser(
+  token=setupTokenFromUrl(),
+  button=document.getElementById("setupButton"),
+  message=document.getElementById("setupMessage")
+) {
   if (!token) return;
 
   button.disabled = true;
   message.textContent = "Authorizing…";
 
-  const {res, body} = await api("setup", {
-    method:"POST",
-    body:JSON.stringify({setup_token:token})
-  });
+  let reply;
+  try{
+    reply=await api("setup",{method:"POST",body:JSON.stringify({setup_token:token})});
+  }catch{
+    button.disabled=false;message.textContent="Could not connect. Please try again.";return;
+  }
+  const {res,body}=reply;
 
   if (!res.ok || !body.session_token) {
     button.disabled = false;
