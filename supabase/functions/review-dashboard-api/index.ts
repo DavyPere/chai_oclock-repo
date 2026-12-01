@@ -1002,7 +1002,14 @@ Deno.serve(async (req: Request) => {
     if(!Number.isSafeInteger(offset)||offset<0)return json(req,400,{error:"invalid_offset"});
     const {data,error} = await supabase.from("caption_mobile_review").select("*")
       .order("created_at",{ascending:false}).order("id").range(offset,offset+99);
-    return error ? json(req,500,{error:"queue_unavailable"}) : json(req,200,{items:data});
+    if (error) return json(req,500,{error:"queue_unavailable"});
+    const ids=data.map(item=>item.id);
+    if (!ids.length) return json(req,200,{items:[]});
+    const {data:reworks,error:reworkError}=await supabase.from("caption_rework")
+      .select("original_id,status,replacement_id").in("original_id",ids);
+    if (reworkError) return json(req,500,{error:"queue_unavailable"});
+    const statuses=new Map(reworks.map(row=>[row.original_id,row]));
+    return json(req,200,{items:data.map(item=>({...item,rework:statuses.get(item.id)??null}))});
   }
   if (req.method === "POST" && action === "caption-decision") {
     const b = await req.json().catch(()=>null);
