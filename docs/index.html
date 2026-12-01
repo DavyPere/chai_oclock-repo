@@ -68,7 +68,27 @@
       .field{grid-template-columns:92px 1fr}
       .actions{position:sticky;bottom:0;background:#fff;padding-top:12px;border-top:1px solid #eeeae2}
     }
-  </style>
+  
+body.caption-workspace{background:#f1f2ef;color:#182019}
+.caption-workspace header{background:#f1f2ef;border:0;position:static}
+.caption-workspace main,.caption-workspace .top{max-width:1080px}
+.caption-workspace .brand{font:700 22px/1.25 Inter,system-ui,sans-serif;letter-spacing:-.055em}
+.caption-workspace .small,.caption-workspace #app button,.caption-workspace #captionTab{border-radius:999px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.caption-workspace #captionTab{background:#b3ed59;color:#192717;padding:10px 18px;font-weight:700}
+.caption-workspace .toolbar{flex-wrap:wrap}.caption-workspace .toolbar>div{flex-wrap:wrap}
+.caption-workspace .workspace-title{font:650 clamp(30px,5vw,52px)/1.06 Inter,system-ui,sans-serif;letter-spacing:-.06em;margin:25px 0 22px}
+.caption-workspace .review-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;margin:0 0 30px}
+.review-grid .panel{padding:clamp(20px,3vw,36px);border-radius:24px;background:white;min-width:0;overflow-wrap:anywhere}
+.review-grid .panel h3{font-size:13px;font-weight:650;margin:0 0 12px;color:#495248}
+.review-grid .panel p{line-height:1.5;margin:8px 0}
+.review-grid .lead-copy{font-size:clamp(23px,3.3vw,40px);letter-spacing:-.045em;line-height:1.14!important}
+.review-grid .evidence{background:#b3ed59}.review-grid .source{font-weight:650}
+.review-grid .panel strong{font-size:18px}.review-grid form{grid-column:1/-1}
+.review-grid form label{display:block;margin-bottom:14px}.review-grid form .note{margin-top:5px}
+.review-grid .approve{background:#253d18;color:white}.review-grid :focus-visible,.caption-workspace a:focus-visible{outline:3px solid #487524;outline-offset:3px}
+@media(max-width:680px){.caption-workspace .review-grid{grid-template-columns:1fr}.caption-workspace .toolbar{align-items:flex-start}.caption-workspace main{padding-inline:12px}.review-grid .panel{padding:20px}.caption-workspace .workspace-title{margin:16px 0}.caption-workspace .toolbar .small{font-size:12px}}
+
+</style>
 </head>
 <body>
 <header id="appHeader" class="hidden">
@@ -661,17 +681,23 @@ async function loadCaptionReview() {
     if (!body.items.length) box.textContent="No caption drafts yet.";
     for (const item of body.items) {
       const article=document.createElement("article");
-      article.className="card body";
+      article.className="review-grid";
       box.append(article);
+      let panel;
+      function section(title,kind="") {
+        panel=document.createElement("section");panel.className="panel "+kind;
+        article.append(panel);line("h3",title);
+      }
       function line(tag,value) {
         const el=document.createElement(tag);
-        el.textContent=value; article.append(el); return el;
+        el.textContent=value; panel.append(el); return el;
       }
-      line("h2","Caption review");
-      line("p",item.result.caption || "Held for clarification").className="caption";
+      section("Generated caption");
+      line("p",item.result.caption || "Held for clarification").className="lead-copy";
       for (const reason of item.result.uncertainties || []) line("p",reason);
+      section("Source & verified corrections","evidence");
       for (const source of item.sources) {
-        line("h3",source.source_ref);
+        line("p",source.source_ref).className="source";
         line("p",source.facts);
         if(source.revoked_at) line("p","Source revoked");
         for(const correction of item.corrections.filter(c=>c.source_id===source.id)) {
@@ -679,17 +705,18 @@ async function loadCaptionReview() {
         }
       }
       for(const ref of item.context_snapshot.messaging_references || []) {
-        line("h3","Messaging Bank reference");
+        section("Messaging Bank reference");
         line("p",ref.exact_text);
       }
       if(item.decision) {
-        line("strong",item.decision.replaceAll("_"," ")+" · "+item.reviewer);
+        section("Editorial decision");
+        line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
         line("p",new Date(item.decided_at).toLocaleString());
         if(item.note) line("p",item.note);
         continue;
       }
       if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");
-      const form=document.createElement("form");
+      const form=document.createElement("form");form.className="panel";
       function field(labelText,tag,limit) {
         const label=document.createElement("label");label.textContent=labelText;
         const el=document.createElement(tag);el.className="note";el.maxLength=limit;
@@ -727,6 +754,9 @@ async function startApp() {
   const params=new URLSearchParams(location.search);
   if(params.get("view")==="captions"){
     activeQueue="captions";
+    document.body.classList.add("caption-workspace");
+    const title=document.createElement("h1");title.className="workspace-title";title.textContent="Caption Review";
+    document.getElementById("app").prepend(title);
     document.getElementById("captionTab").setAttribute("aria-current","page");
     const nav=document.getElementById("captionTab").parentElement;nav.style.flexWrap="wrap";
     document.getElementById("creativeTab").style.cssText="";
