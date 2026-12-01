@@ -524,6 +524,23 @@ Deno.serve(async (req: Request) => {
     return json(req,result?.package_id?200:409,result??{outcome:"staging_failed"});
   }
 
+  if (req.method === "POST" && action === "shortcut-sync-key") {
+    const body=await req.json().catch(()=>null);
+    if(body?.operation==="revoke"){
+      const {error}=await supabase.from("sync_clients").update({enabled:false})
+        .eq("id",body.client_id).eq("name","iphone-shortcut-"+session.id);
+      return error?json(req,500,{error:"key_revoke_failed"}):json(req,200,{ok:true});
+    }
+    if(body?.operation!=="create")return json(req,400,{error:"invalid_key_operation"});
+    const key=randomToken(32);
+    const hash=await sha256Hex(key);
+    const {data,error}=await supabase.from("sync_clients")
+      .insert({name:"iphone-shortcut-"+session.id,token_hash:hash,enabled:true})
+      .select("id").single();
+    if(error)return json(req,500,{error:"key_create_failed"});
+    return json(req,201,{key,client_id:data.id});
+  }
+
   if (req.method === "GET" && action === "queue") {
     try {
       return json(req, 200, { items: await queueData(supabase) });
