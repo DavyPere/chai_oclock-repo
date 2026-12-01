@@ -1,0 +1,30 @@
+{
+  "id": "./",
+  "name": "Chai O’Clock Media · Caption Studio",
+  "short_name": "Caption Studio",
+  "start_url": "./?view=captions#pending",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#E5030E",
+  "icons": [
+    {
+      "src": "assets/chai-app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/chai-app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Awaiting review",
+      "url": "./?view=captions#pending"
+    }
+  ]
+}

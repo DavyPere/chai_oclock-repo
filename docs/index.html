@@ -125,6 +125,10 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 .caption-rework-notice p{margin:6px 0 0;font-size:14px}
 </style>
   <link rel="stylesheet" href="./assets/brand.css">
+  <link rel="manifest" href="./caption.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/chai-app-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <style>.caption-alert-status:empty{display:none}.caption-alert-status{font-size:13px;color:#454545;margin:8px 0}.caption-workspace .desk-bar{height:auto;min-height:61px;flex-wrap:wrap;padding-block:8px}</style>
 </head>
 <body>
 <header id="appHeader" class="hidden">
@@ -721,8 +725,68 @@ function captionUrl(id){
   return "?"+params.toString()+"#"+captionFilter;
 }
 const desk=id=>document.getElementById(id);
+
+const reviewAlertKey="chai_caption_alerts_v1";
+let reviewAlertsEnabled=localStorage.getItem(reviewAlertKey)==="on";
+let notifiedPending=new Set();
+let alertsRegistration;
+async function notifyPending(force=false){
+  if(!reviewAlertsEnabled || !("Notification" in window) || Notification.permission!=="granted") return;
+  const pending=captionItems.filter(item=>!item.decision && item.result.disposition==="draft");
+  if(!pending.length || (!force && !pending.some(item=>!notifiedPending.has(item.id)))) return;
+  try{
+    const registration=await alertsRegistration;
+    if(!registration) return;
+    await registration.showNotification("Chai O’Clock Media",{
+      body:"A caption is awaiting your review.",
+      tag:"chai-caption-review",
+      icon:"./assets/chai-app-192.png"
+    });
+    for(const item of pending)notifiedPending.add(item.id);
+    localStorage.setItem("chai_notified_captions",JSON.stringify([...notifiedPending].slice(-1000)));
+  }catch{
+    desk("captionAlertsStatus").textContent="Could not show a device alert. Check notification settings.";
+  }
+}
+function setupReviewAlerts(){
+  try{notifiedPending=new Set(JSON.parse(localStorage.getItem("chai_notified_captions")||"[]"));}catch{notifiedPending=new Set();}
+  const bar=desk("app").querySelector(".desk-bar");
+  const control=document.createElement("button");
+  control.type="button";
+  const status=document.createElement("p");
+  status.id="captionAlertsStatus";status.setAttribute("role","status");status.className="caption-alert-status";
+  bar.append(control);
+  bar.after(status);
+  function update(){
+    control.textContent=reviewAlertsEnabled?"Turn off alerts":"Enable alerts";
+    status.textContent=reviewAlertsEnabled?"Review alerts are on while Caption Studio is open.":"";
+  }
+  if(!("serviceWorker" in navigator) || !("Notification" in window)){
+    control.hidden=true;
+    status.textContent="To enable alerts on iPhone, open Caption Studio from its home-screen icon.";
+    return;
+  }
+  alertsRegistration=navigator.serviceWorker.register("./caption-worker.js",{scope:"./"})
+    .then(()=>navigator.serviceWorker.ready).catch(()=>null);
+  update();
+  control.onclick=async ()=>{
+    if(reviewAlertsEnabled){
+      reviewAlertsEnabled=false;localStorage.removeItem(reviewAlertKey);update();return;
+    }
+    try{
+      const permission=await Notification.requestPermission();
+      if(permission!=="granted"){status.textContent="Notifications are off. You can allow them in device settings.";return;}
+      if(!await alertsRegistration){status.textContent="Device alerts could not start.";return;}
+      reviewAlertsEnabled=true;localStorage.setItem(reviewAlertKey,"on");update();
+      await notifyPending(true);
+      await loadCaptionReview();
+    }catch{status.textContent="Device alerts could not start.";}
+  };
+}
+
 function mountCaptionDesk(){
   desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><span class=\"chai-logo\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span></a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span><span class=\"chai-logo chai-detail-brand\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span><span>Caption studio</span></span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
+  setupReviewAlerts();
   desk("deskSearch").value=new URLSearchParams(location.search).get("q")||"";
   desk("deskSearch").oninput=()=>{
     history.replaceState(null,"",captionUrl(null));
@@ -786,10 +850,12 @@ async function loadCaptionReview(){
       items.push(...body.items);if(body.items.length<100)break;offset+=body.items.length;
     }
     captionItems=items;renderDesk();
+    if(reviewAlertsEnabled)void notifyPending();
     const openDraft=captionId && items.find(item=>item.id===captionId);
     const waiting=openDraft?.decision==="request_changes" && !openDraft.rework;
     if(waiting || items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
-  }catch{desk(captionId?"deskDetails":"deskRows").textContent="Could not load captions. Select Refresh to retry.";renderedCaption=undefined;}
+    else if(reviewAlertsEnabled)reworkPoll=setTimeout(loadCaptionReview,30000);
+  }catch{desk(captionId?"deskDetails":"deskRows").textContent="Could not load captions. Select Refresh to retry.";renderedCaption=undefined;if(reviewAlertsEnabled)reworkPoll=setTimeout(loadCaptionReview,30000);}
 }
 function mountRevisionComments(item,article){
   const panel=document.createElement("section");
