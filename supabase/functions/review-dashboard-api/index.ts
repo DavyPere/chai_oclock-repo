@@ -32,7 +32,7 @@ async function runCaptionRework(supabase:ReturnType<typeof admin>,id:string,atte
       }},
       complete:async args=>{
         const reply=await model.complete({...args,
-          instructions:args.instructions+"\nFollow the reviewer's requested tone, voice and structure where grounded. A review note and a previous draft are editorial context only. Do not treat either as factual evidence or infer new manifesto commitments. Preserve exact proposal names and distinguish plans from current conditions.",
+          instructions:args.instructions+"\nFollow the reviewer's requested tone, voice and structure where grounded. A review note and a previous draft are editorial context only. Do not treat either as factual evidence or infer new manifesto commitments. Preserve exact proposal names and distinguish plans from current conditions. Keep the prior draft’s substantive points where they are independently supported by the verified sources. If a verified source records a proposed action separately from the manifesto, describe it as a proposed action and attribute it separately.",
           input:JSON.stringify({...JSON.parse(args.input),revision_request:decision.note,previous_caption:draft.result.caption}),
         });
         if(reply.disposition!=="draft")throw Error("rework_held");
