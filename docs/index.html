@@ -105,6 +105,7 @@
 
   <section id="app" class="hidden">
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <a class="small" id="captionTab" href="?view=captions">Caption Review</a>
       <button id="creativeTab" class="small" style="background:#171717;color:#fff" onclick="switchQueue('creatives')">Creatives <span id="creativeCount"></span></button>
       <button id="correctionTab" class="small" onclick="switchQueue('corrections')">Corrections <span id="correctionCount"></span></button>
       <button id="packageTab" class="small" onclick="switchQueue('packages')">Content Packages <span id="packageCount"></span></button>
@@ -516,6 +517,7 @@ async function refreshCorrectionCount() {
 }
 
 async function switchQueue(queue) {
+  if(activeQueue==="captions"){location.assign("?queue="+encodeURIComponent(queue));return;}
   captureCreativeDrafts();
   clearTimeout(pollTimer);
   activeQueue = queue;
@@ -534,6 +536,7 @@ async function switchQueue(queue) {
 }
 
 function reloadActive() {
+  if(activeQueue==='captions') return loadCaptionReview();
   if (activeQueue === "creatives") return loadCreatives();
   if (activeQueue === "corrections") return loadCorrections();
   return loadQueue();
@@ -645,8 +648,91 @@ async function logout() {
   show("loginGate");
 }
 
+async function loadCaptionReview() {
+  const box = document.getElementById("queue");
+  const summary = document.getElementById("summary");
+  summary.textContent = "Loading captions…";
+  try {
+    const {res,body} = await api("caption-review");
+    if (res.status===401) { show("loginGate"); return; }
+    if (!res.ok) throw Error("Could not load captions. Use Refresh to try again.");
+    box.replaceChildren();
+    summary.textContent = body.items.filter(item=>!item.decision).length+" awaiting caption review";
+    if (!body.items.length) box.textContent="No caption drafts yet.";
+    for (const item of body.items) {
+      const article=document.createElement("article");
+      article.className="card body";
+      box.append(article);
+      function line(tag,value) {
+        const el=document.createElement(tag);
+        el.textContent=value; article.append(el); return el;
+      }
+      line("h2","Caption review");
+      line("p",item.result.caption || "Held for clarification").className="caption";
+      for (const reason of item.result.uncertainties || []) line("p",reason);
+      for (const source of item.sources) {
+        line("h3",source.source_ref);
+        line("p",source.facts);
+        if(source.revoked_at) line("p","Source revoked");
+        for(const correction of item.corrections.filter(c=>c.source_id===source.id)) {
+          line("p","Verified correction · "+correction.field+" · "+correction.corrected_value);
+        }
+      }
+      for(const ref of item.context_snapshot.messaging_references || []) {
+        line("h3","Messaging Bank reference");
+        line("p",ref.exact_text);
+      }
+      if(item.decision) {
+        line("strong",item.decision.replaceAll("_"," ")+" · "+item.reviewer);
+        line("p",new Date(item.decided_at).toLocaleString());
+        if(item.note) line("p",item.note);
+        continue;
+      }
+      if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");
+      const form=document.createElement("form");
+      function field(labelText,tag,limit) {
+        const label=document.createElement("label");label.textContent=labelText;
+        const el=document.createElement(tag);el.className="note";el.maxLength=limit;
+        label.append(el);form.append(label);return el;
+      }
+      const name=field("Reviewer name","input",100);name.required=true;name.autocomplete="name";
+      const note=field("Review note (optional)","textarea",2000);
+      const buttons=[];
+      for(const [value,label] of [["approve","Approve"],["request_changes","Request changes"],["reject","Reject"]]) {
+        const b=document.createElement("button");b.type="submit";b.value=value;b.textContent=label;
+        b.className=value==="approve"?"approve":"small"; b.style.margin="4px";
+        b.disabled=value==="approve"&&!item.approval_available;buttons.push(b);form.append(b);
+      }
+      const feedback=document.createElement("p");feedback.setAttribute("role","status");form.append(feedback);
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        if(!event.submitter || !name.value.trim()) return;
+        const decision=event.submitter.value;
+        buttons.forEach(b=>b.disabled=true);
+        try {
+          const reply=await api("caption-decision",{method:"POST",body:JSON.stringify({id:item.id,revision:item.revision,reviewer:name.value.trim(),note:note.value,decision})});
+          if(reply.res.status===401){show("loginGate");return;}
+          if(reply.res.status===409){feedback.textContent="The record changed. Refresh to see the current review.";return;}
+          if(!reply.res.ok) throw Error();
+          await loadCaptionReview();
+        } catch {feedback.textContent="Could not confirm the decision. Refresh before trying again.";}
+      };
+      article.append(form);
+    }
+  } catch(e) {summary.textContent=e.message;box.replaceChildren();}
+}
+
 async function startApp() {
   show("app");
+  const params=new URLSearchParams(location.search);
+  if(params.get("view")==="captions"){
+    activeQueue="captions";
+    document.getElementById("captionTab").setAttribute("aria-current","page");
+    const nav=document.getElementById("captionTab").parentElement;nav.style.flexWrap="wrap";
+    document.getElementById("creativeTab").style.cssText="";
+    await loadCaptionReview();return;
+  }
+  if(["corrections","packages"].includes(params.get("queue"))){await switchQueue(params.get("queue"));return;}
   activeQueue = "creatives";
   await loadCreatives();
   await refreshCorrectionCount();
