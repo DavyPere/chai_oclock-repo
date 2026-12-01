@@ -997,6 +997,22 @@ Deno.serve(async (req: Request) => {
     return json(req, 200, { ok: true, result: data });
   }
 
+  if (req.method === "GET" && action === "caption-review") {
+    const {data,error} = await supabase.from("caption_mobile_review").select("*")
+      .order("decision",{ascending:true,nullsFirst:true}).order("created_at",{ascending:false}).limit(100);
+    return error ? json(req,500,{error:"queue_unavailable"}) : json(req,200,{items:data});
+  }
+  if (req.method === "POST" && action === "caption-decision") {
+    const b = await req.json().catch(()=>null);
+    if (!b || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.id) ||
+      !/^[0-9a-f]{32}$/.test(b.revision) || !["approve","request_changes","reject"].includes(b.decision) ||
+      typeof b.reviewer !== "string" || !b.reviewer.trim() || b.reviewer.length>100 ||
+      typeof b.note !== "string" || b.note.length>2000) return json(req,400,{error:"invalid_decision"});
+    const {data,error} = await supabase.rpc("caption_mobile_decide",{p_id:b.id,p_revision:b.revision,
+      p_decision:b.decision,p_reviewer:b.reviewer,p_note:b.note,p_session:session.id});
+    return error ? json(req,500,{error:"decision_failed"}) : json(req,data==="recorded"?200:409,{outcome:data});
+  }
+
   if (req.method === "POST" && action === "logout") {
     await supabase
       .from("dashboard_sessions")
