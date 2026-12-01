@@ -124,6 +124,7 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 .caption-rework-notice strong{display:flex;gap:9px;align-items:center}
 .caption-rework-notice p{margin:6px 0 0;font-size:14px}
 .caption-staging form label{display:block;margin:12px 0}.caption-staging .caption-photo-clearance input{margin-right:6px}.caption-staging figure{margin:18px 0;padding:12px;background:#f6f6f6;border-radius:12px}.caption-staging figure img{display:block;max-width:100%;max-height:430px;margin:auto;border-radius:8px}.caption-staging figcaption{margin-top:12px;white-space:pre-wrap}.caption-photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}.caption-photo-grid button{padding:3px;overflow:hidden}.caption-photo-grid img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}.caption-staging select{background:white}
+.shortcut-key-panel{margin:14px 0;padding:16px;background:white;border:1px solid #dedede;border-radius:12px}.shortcut-key-panel summary{cursor:pointer;font-weight:650;min-height:30px}.shortcut-key-panel p{font-size:14px;line-height:1.45}.shortcut-key-panel button{margin:4px}.sync-key-result label{display:block}.sync-key-result input{display:block;box-sizing:border-box;width:100%;font:14px monospace;padding:10px;margin:8px 0;border:1px solid #ccc;border-radius:8px}
 </style>
   <link rel="stylesheet" href="./assets/brand.css">
   <link rel="manifest" href="./caption.webmanifest">
@@ -806,9 +807,53 @@ function setupReviewAlerts(){
   };
 }
 
+function setupShortcutKey(){
+  const panel=document.createElement("details");
+  panel.className="shortcut-key-panel";
+  const summary=document.createElement("summary");
+  summary.textContent="iPhone shortcut setup";
+  panel.append(summary);
+  panel.innerHTML+='<p>Generate a dedicated key for the x-chai-key header in your staging shortcut. Copy it before closing this page.</p><button type="button" class="generate-sync-key">Generate sync key</button><div class="sync-key-result" hidden><label>Your sync key<input type="password" readonly autocomplete="off" spellcheck="false" aria-label="Your sync key"></label><button type="button" class="copy-sync-key">Copy key</button><button type="button" class="show-sync-key">Show key</button><button type="button" class="revoke-sync-key">Revoke this key</button></div><p role="status"></p>';
+  const status=panel.querySelector("[role=status]");
+  const result=panel.querySelector(".sync-key-result");
+  const generate=panel.querySelector(".generate-sync-key");
+  const value=result.querySelector("input");
+  let clientId;
+  generate.onclick=async()=>{
+    generate.disabled=true;status.textContent="Creating sync key…";
+    try{
+      const {res,body}=await api("shortcut-sync-key",{method:"POST",body:JSON.stringify({operation:"create"})});
+      if(res.status===401){show("loginGate");return;}
+      if(!res.ok||typeof body.key!=="string")throw Error();
+      value.value=body.key;clientId=body.client_id;
+      result.hidden=false;generate.hidden=true;status.textContent="Key ready. Paste it into your shortcut’s x-chai-key header.";
+    }catch{status.textContent="Could not create the key. Try again.";generate.disabled=false;}
+  };
+  result.querySelector(".copy-sync-key").onclick=async()=>{
+    try{await navigator.clipboard.writeText(value.value);status.textContent="Key copied. Paste it into Shortcuts.";}
+    catch{value.type="text";value.focus();value.select();status.textContent="Select and copy the key, then paste it into Shortcuts.";}
+  };
+  result.querySelector(".show-sync-key").onclick=event=>{
+    value.type=value.type==="password"?"text":"password";
+    event.currentTarget.textContent=value.type==="password"?"Show key":"Hide key";
+  };
+  result.querySelector(".revoke-sync-key").onclick=async event=>{
+    const button=event.currentTarget;button.disabled=true;
+    try{
+      const {res}=await api("shortcut-sync-key",{method:"POST",body:JSON.stringify({operation:"revoke",client_id:clientId})});
+      if(!res.ok)throw Error();
+      value.value="";result.hidden=true;generate.hidden=false;generate.disabled=false;
+      status.textContent="Key revoked.";
+    }catch{status.textContent="Could not revoke the key. Try again.";button.disabled=false;}
+  };
+  panel.open=new URLSearchParams(location.search).get("shortcut")==="setup";
+  desk("deskTitle").closest(".desk-heading").before(panel);
+}
+
 function mountCaptionDesk(){
   desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><span class=\"chai-logo\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span></a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span><span class=\"chai-logo chai-detail-brand\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span><span>Caption studio</span></span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
   setupReviewAlerts();
+  setupShortcutKey();
   desk("deskSearch").value=new URLSearchParams(location.search).get("q")||"";
   desk("deskSearch").oninput=()=>{
     history.replaceState(null,"",captionUrl(null));
