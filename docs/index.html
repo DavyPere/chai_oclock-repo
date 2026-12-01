@@ -88,6 +88,17 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 .review-grid .approve{background:#253d18;color:white}.review-grid :focus-visible,.caption-workspace a:focus-visible{outline:3px solid #487524;outline-offset:3px}
 @media(max-width:680px){.caption-workspace .review-grid{grid-template-columns:1fr}.caption-workspace .toolbar{align-items:flex-start}.caption-workspace main{padding-inline:12px}.review-grid .panel{padding:20px}.caption-workspace .workspace-title{margin:16px 0}.caption-workspace .toolbar .small{font-size:12px}}
 
+
+.caption-workspace{--ink:#17251e;--green:#156642;--mist:#f4f6f4;color:var(--ink)}
+.caption-workspace #appHeader{display:none}.caption-workspace main{padding:0;max-width:1500px}
+.caption-workspace #app:not(.hidden){display:grid;grid-template-columns:205px minmax(0,1fr);min-height:100vh}
+.desk-side{background:white;padding:30px 16px;border-right:1px solid #e6ebe7}.desk-brand{font-weight:750;letter-spacing:-.05em;font-size:21px;display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}.desk-brand b{background:var(--green);border-radius:11px;color:white;font:italic bold 27px Georgia;width:34px;height:34px;text-align:center}
+.desk-side small{display:block;margin:36px 10px 10px;color:#647469;font-size:11px;text-transform:uppercase;letter-spacing:.08em}.desk-side nav a{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;border-radius:8px;text-decoration:none;color:#37453d;font-size:14px}.desk-side nav a[aria-current]{background:#19281f;color:white}.desk-side nav span{font-size:12px;opacity:.8}
+.desk-main{background:var(--mist);padding:0 clamp(16px,3vw,45px) 48px;min-width:0}.desk-bar,.desk-heading,.desk-list>header{display:flex;align-items:center;justify-content:space-between;gap:12px}.desk-bar{height:61px;border-bottom:1px solid #dfe5df;color:#58645c;font-size:13px}.desk-main header{position:static;background:transparent;padding:0;border:0}.desk-heading{margin:26px 0 18px}.desk-heading h1{font-size:clamp(29px,4vw,42px);letter-spacing:-.06em;margin:0}.desk-main button{background:white;border:1px solid #dce3dd;color:var(--ink)}#deskMetrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric,.desk-list,.desk-activity{background:white;border:1px solid #e1e7e1;border-radius:16px}.metric{display:grid;padding:19px;text-decoration:none;color:var(--ink);gap:12px}.metric:first-child{color:white;background:linear-gradient(130deg,#176b46,#0e4a30);border-color:transparent}.metric>span{display:flex;gap:9px;align-items:center;font-size:13px;font-weight:650}.metric i{font:normal 17px system-ui}.metric strong{font-size:38px;letter-spacing:-.05em;line-height:1}.metric em{font:normal 12px system-ui;opacity:.85}
+.desk-columns{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(200px,1fr);gap:14px;margin:18px 0}.desk-list,.desk-activity{padding:20px;min-width:0}.desk-main h2{font:650 18px/1.25 Inter,system-ui,sans-serif;letter-spacing:-.04em;margin:0}.desk-list input{border:1px solid #dae2da;border-radius:8px;padding:9px;width:min(45%,210px);font:inherit;font-size:13px}
+#deskRows,#deskEvents{margin-top:16px;font-size:14px;color:#58675d}.caption-workspace #app .desk-row,.caption-workspace #deskEvents button{display:grid;border:0;border-top:1px solid #e6ebe6;text-align:left;border-radius:0;width:100%;padding:15px 0;gap:8px;justify-content:stretch}.desk-row-meta{display:flex;justify-content:space-between;gap:8px;align-items:center}.desk-row time,#deskEvents span{color:#627167;font:normal 12px system-ui}.desk-row strong{font-size:17px;line-height:1.45}.desk-chip{border-radius:99px;padding:5px 9px;background:#f4f0db;color:#674e13;font-size:11px}.desk-chip.approve{background:#e1f2e7;color:#18592d}.desk-open{font-size:12px;color:var(--green)}.review-grid .evidence{background:#deefe2}.review-grid .lead-copy{font-size:24px}.desk-main :focus-visible{outline:3px solid #3a8559;outline-offset:2px}
+@media(max-width:750px){.caption-workspace #app:not(.hidden){display:block}.desk-side{padding:12px 14px;border:0}.desk-side small,.desk-side nav:last-child{display:none}.desk-side nav{display:flex;gap:4px;overflow:auto;margin-top:12px}.desk-side nav a{white-space:nowrap;gap:6px;padding:9px}.desk-bar{height:48px}.desk-heading{margin:18px 0 12px}.desk-columns{grid-template-columns:1fr}.metric{padding:12px;gap:9px}.metric>span{font-size:12px}.metric i,.metric em{display:none}.metric strong{font-size:28px}#deskMetrics{gap:6px}.desk-list,.desk-activity{padding:15px}.desk-main{padding:0 12px 36px}}
+
 </style>
 </head>
 <body>
@@ -171,20 +182,23 @@ function show(id) {
   if (id === "app") {
     document.getElementById("appHeader").classList.remove("hidden");
   }
+  if (id === "loginGate" && new URLSearchParams(location.search).get("view")==="captions") {
+    const gate=document.getElementById(id);gate.innerHTML='<h1>Caption studio</h1><h2>Reviewer access</h2><p>Open your one-time reviewer setup link on this device to see generated captions, approvals and review history.</p>';return;
+  }
   if (id === "loginGate") {
     document.getElementById("publicGallery").classList.remove("hidden");
     loadPublicCreatives();
   }
 }
 
-async function api(action, options = {}) {
+async function api(action, options = {}, offset = 0) {
   const headers = {
     ...(options.body ? {"content-type":"application/json"} : {}),
     ...(sessionToken() ? {"x-chai-dashboard-session":sessionToken()} : {}),
     ...(options.headers || {})
   };
 
-  const res = await fetch(API + "?action=" + encodeURIComponent(action), {
+  const res = await fetch(API + "?action=" + encodeURIComponent(action) + (offset ? "&offset="+offset : ""), {
     ...options,
     headers,
     cache: "no-store"
@@ -286,7 +300,7 @@ async function authorizeBrowser() {
   }
 
   localStorage.setItem(STORAGE_KEY, body.session_token);
-  history.replaceState({}, "", location.pathname);
+  history.replaceState({}, "", location.pathname+"?view=captions");
   await startApp();
 }
 
@@ -668,21 +682,54 @@ async function logout() {
   show("loginGate");
 }
 
-async function loadCaptionReview() {
-  const box = document.getElementById("queue");
-  const summary = document.getElementById("summary");
-  summary.textContent = "Loading captions…";
-  try {
-    const {res,body} = await api("caption-review");
-    if (res.status===401) { show("loginGate"); return; }
-    if (!res.ok) throw Error("Could not load captions. Use Refresh to try again.");
-    box.replaceChildren();
-    summary.textContent = body.items.filter(item=>!item.decision).length+" awaiting caption review";
-    if (!body.items.length) box.textContent="No caption drafts yet.";
-    for (const item of body.items) {
+const captionViews={all:"All captions",pending:"Awaiting review",approve:"Approved",request_changes:"Changes requested",reject:"Rejected"};
+let captionItems=[], captionFilter="all", selectedCaption=null;
+const desk=id=>document.getElementById(id);
+function mountCaptionDesk(){
+  desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><b>c</b> Chai O’Clock</a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span>Editorial &nbsp; / &nbsp; Caption studio</span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
+  desk("deskSearch").oninput=renderDesk;
+  captionFilter=Object.hasOwn(captionViews,location.hash.slice(1))?location.hash.slice(1):"all";
+  addEventListener("hashchange",()=>{captionFilter=Object.hasOwn(captionViews,location.hash.slice(1))?location.hash.slice(1):"all";selectedCaption=null;renderDesk();});
+}
+function dateLabel(value){return new Intl.DateTimeFormat("en-KE",{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Nairobi"}).format(new Date(value));}
+function renderDesk(){
+  const counts={all:captionItems.length,pending:0,approve:0,request_changes:0,reject:0};
+  for(const item of captionItems)counts[item.decision||"pending"]++;
+  desk("deskTitle").textContent=captionFilter==="all"?"Overview":captionViews[captionFilter];
+  desk("deskNav").innerHTML=Object.entries(captionViews).map(([key,label])=>'<a href="#'+key+'" '+(key===captionFilter?'aria-current="page"':'')+'>'+label+'<span>'+counts[key]+'</span></a>').join("");
+  desk("deskMetrics").innerHTML=[["all","Captions made","▤"],["pending","Awaiting review","◷"],["approve","Approved","✓"]].map(([key,label,icon])=>'<a class="metric" href="#'+key+'"><span><i aria-hidden="true">'+icon+'</i>'+label+'</span><strong>'+counts[key]+'</strong><em>View captions ↗</em></a>').join("");
+  const term=desk("deskSearch").value.trim().toLowerCase();
+  const matches=captionItems.filter(i=>(captionFilter==="all"||(i.decision||"pending")===captionFilter)&&[i.result.caption,...i.sources.map(s=>s.source_ref),i.reviewer].some(x=>x&&x.toLowerCase().includes(term)));
+  const rows=desk("deskRows");rows.replaceChildren();
+  for(const item of matches){
+    const row=document.createElement("button");row.className="desk-row";row.ariaExpanded=String(selectedCaption===item.id);
+    const status=item.decision||"pending";row.innerHTML='<span class="desk-row-meta"><span class="desk-chip '+status+'">'+esc(captionViews[status])+'</span><time>'+esc(dateLabel(item.created_at))+'</time></span><strong>'+esc(item.result.caption||"Held for clarification")+'</strong><span class="desk-open">Review details →</span>';
+    row.onclick=()=>openCaption(item);rows.append(row);
+  }
+  if(!matches.length)rows.textContent=term?"No captions match your search.":"No captions in this view.";
+  const events=captionItems.filter(i=>i.decision).sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,5);
+  const ev=desk("deskEvents");ev.replaceChildren();
+  for(const item of events){const btn=document.createElement("button");btn.innerHTML='<strong>'+esc(captionViews[item.decision])+'</strong><span>'+esc(item.reviewer)+' · '+esc(dateLabel(item.decided_at))+'</span>';btn.onclick=()=>openCaption(item);ev.append(btn);}
+  if(!events.length)ev.textContent="No decisions recorded yet.";
+  desk("deskDetails").replaceChildren();
+  if(selectedCaption&&matches.some(i=>i.id===selectedCaption))renderCaptionDetail(matches.find(i=>i.id===selectedCaption));
+}
+function openCaption(item){selectedCaption=item.id;desk("deskDetails").replaceChildren();renderCaptionDetail(item);desk("deskDetails").scrollIntoView({block:"start"});}
+async function loadCaptionReview(){
+  try{
+    const items=[];let offset=0;
+    for(;;){const {res,body}=await api("caption-review",{},offset); 
+      if(res.status===401){show("loginGate");return;}
+      if(!res.ok)throw Error();
+      items.push(...body.items);if(body.items.length<100)break;offset+=body.items.length;
+    }
+    captionItems=items;renderDesk();
+  }catch{desk("deskRows").textContent="Could not load captions. Select Refresh to retry.";}
+}
+function renderCaptionDetail(item){const detailBox=desk("deskDetails");
       const article=document.createElement("article");
       article.className="review-grid";
-      box.append(article);
+      detailBox.append(article);
       let panel;
       function section(title,kind="") {
         panel=document.createElement("section");panel.className="panel "+kind;
@@ -697,7 +744,7 @@ async function loadCaptionReview() {
       for (const reason of item.result.uncertainties || []) line("p",reason);
       section("Source & verified corrections","evidence");
       for (const source of item.sources) {
-        line("p",source.source_ref).className="source";
+        line("p",source.source_ref.replace(/ \/ [0-9a-f-]{36}$/i,"")).className="source";
         line("p",source.facts);
         if(source.revoked_at) line("p","Source revoked");
         for(const correction of item.corrections.filter(c=>c.source_id===source.id)) {
@@ -713,7 +760,7 @@ async function loadCaptionReview() {
         line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
         line("p",new Date(item.decided_at).toLocaleString());
         if(item.note) line("p",item.note);
-        continue;
+        return;
       }
       if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");
       const form=document.createElement("form");form.className="panel";
@@ -745,22 +792,14 @@ async function loadCaptionReview() {
         } catch {feedback.textContent="Could not confirm the decision. Refresh before trying again.";}
       };
       article.append(form);
-    }
-  } catch(e) {summary.textContent=e.message;box.replaceChildren();}
 }
-
 async function startApp() {
   show("app");
   const params=new URLSearchParams(location.search);
   if(params.get("view")==="captions"){
     activeQueue="captions";
     document.body.classList.add("caption-workspace");
-    const title=document.createElement("h1");title.className="workspace-title";title.textContent="Caption Review";
-    document.getElementById("app").prepend(title);
-    document.getElementById("captionTab").setAttribute("aria-current","page");
-    const nav=document.getElementById("captionTab").parentElement;nav.style.flexWrap="wrap";
-    document.getElementById("creativeTab").style.cssText="";
-    await loadCaptionReview();return;
+    mountCaptionDesk();await loadCaptionReview();return;
   }
   if(["corrections","packages"].includes(params.get("queue"))){await switchQueue(params.get("queue"));return;}
   activeQueue = "creatives";
