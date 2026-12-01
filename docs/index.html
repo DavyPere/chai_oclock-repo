@@ -830,7 +830,7 @@ function renderDesk(){
   if(captionId){
     desk("captionBack").href=captionUrl(null);
     const item=captionItems.find(row=>row.id===captionId);
-    const signature=JSON.stringify(item??null);
+    const signature=JSON.stringify([item??null,item?.rework?.status==="working" && Date.now()-Date.parse(item.rework.updated_at)>=180000]);
     if(renderedCaption===signature) return;
     renderedCaption=signature;
     desk("deskDetails").replaceChildren();
@@ -924,7 +924,8 @@ function reworkNotice(item) {
   const notice=document.createElement("section");
   notice.className="caption-rework-notice";
   notice.setAttribute("role","status");
-  const state=item.rework?.status;
+  const expired=item.rework?.status==="working" && Date.now()-Date.parse(item.rework.updated_at)>=180000;
+  const state=expired?"failed":item.rework?.status;
   const title=document.createElement("strong");
   title.textContent={working:"Reworking caption…",ready:"Revised caption ready",failed:"Caption rework failed"}[state]||"Waiting for rework";
   notice.append(title);
@@ -942,8 +943,26 @@ function reworkNotice(item) {
     notice.append(link);
   }else{
     const detail=document.createElement("p");
-    detail.textContent=state==="working"?"This page checks for updates every 6 seconds.":state==="failed"?"The request is saved. An operator can retry the rework.":"Your request is saved. Rework starts when an operator picks it up.";
+    detail.textContent=state==="working"?"This page checks for updates every 6 seconds.":state==="failed"?"Your original request is saved. You can retry it here.":"Your request is saved. Start rework to generate a revised draft.";
     notice.append(detail);
+    if(state!=="working"){
+      const action=document.createElement("button");
+      action.type="button";
+      action.textContent=state==="failed"?"Retry rework":"Start rework";
+      const feedback=document.createElement("p");
+      notice.append(action,feedback);
+      action.onclick=async ()=>{
+        action.disabled=true;
+        feedback.textContent="Starting rework…";
+        try{
+          const {res}=await api("caption-rework-start",{method:"POST",body:JSON.stringify({id:item.id})});
+          if(res.status===401){show("loginGate");return;}
+          if(!res.ok)throw Error();
+          await loadCaptionReview();
+        }catch{feedback.textContent="Could not start rework. Try again.";}
+        finally{action.disabled=false;}
+      };
+    }
   }
   return notice;
 }
