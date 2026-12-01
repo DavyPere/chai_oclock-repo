@@ -107,6 +107,18 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
  @keyframes rework-spin{to{transform:rotate(360deg)}}
  @media(prefers-reduced-motion:reduce){.rework-spinner{animation:none}}
 .review-grid .revision-comments{grid-column:1/-1}.revision-comments .comment-history{margin-bottom:16px}.revision-comments .comment-history p{white-space:pre-wrap}
+
+.caption-workspace #app .desk-row,.caption-workspace #deskEvents a{display:grid;border-top:1px solid #e6ebe6;text-align:left;width:100%;padding:15px 0;gap:8px;text-decoration:none;color:var(--ink)}
+.caption-workspace #app.caption-detail-page:not(.hidden){display:block}
+.caption-detail-page .desk-side,.caption-detail-page #deskMetrics,.caption-detail-page .desk-columns{display:none}
+.caption-detail-page .desk-main{max-width:880px;margin:auto;min-height:100dvh}
+.caption-detail-page .desk-heading{margin-top:14px}
+#captionBack,.caption-related-link{display:inline-flex;align-items:center;min-height:44px;color:#156642;font-weight:650;text-underline-offset:4px}
+#captionBack{margin-top:12px}
+.caption-page-meta{color:#526459;font-size:14px;margin:0 0 16px}
+.caption-detail-page .review-grid{grid-template-columns:minmax(0,1fr)}
+.caption-detail-page .review-grid .panel{border:1px solid #e1e7e1}
+.caption-detail-page #deskDetails form button{min-height:44px}
 </style>
 </head>
 <body>
@@ -308,7 +320,10 @@ async function authorizeBrowser() {
   }
 
   localStorage.setItem(STORAGE_KEY, body.session_token);
-  history.replaceState({}, "", location.pathname+"?view=captions");
+  const destination=new URL(location.href);
+  destination.searchParams.delete("setup");
+  destination.searchParams.set("view","captions");
+  history.replaceState({}, "", destination);
   await startApp();
 }
 
@@ -691,16 +706,52 @@ async function logout() {
 }
 
 const captionViews={all:"All captions",pending:"Awaiting review",approve:"Approved",request_changes:"Changes requested",reject:"Rejected"};
-let captionItems=[], captionFilter="all", selectedCaption=null, reworkPoll;
+let captionItems=[], captionFilter="all", reworkPoll, renderedCaption;
+const captionId=new URLSearchParams(location.search).get("caption");
+function captionUrl(id){
+  const params=new URLSearchParams({view:"captions"});
+  if(id) params.set("caption",id);
+  const search=desk("deskSearch")?.value.trim();
+  if(search) params.set("q",search);
+  return "?"+params.toString()+"#"+captionFilter;
+}
 const desk=id=>document.getElementById(id);
 function mountCaptionDesk(){
   desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><b>c</b> Chai O’Clock</a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span>Editorial &nbsp; / &nbsp; Caption studio</span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
-  desk("deskSearch").oninput=renderDesk;
+  desk("deskSearch").value=new URLSearchParams(location.search).get("q")||"";
+  desk("deskSearch").oninput=()=>{
+    history.replaceState(null,"",captionUrl(null));
+    renderDesk();
+  };
+  if(captionId){
+    desk("app").classList.add("caption-detail-page");
+    const back=document.createElement("a");
+    back.id="captionBack";
+    back.textContent="← Back to caption library";
+    desk("deskTitle").closest(".desk-heading").before(back);
+    desk("deskTitle").textContent="Caption review";
+    desk("deskDetails").textContent="Loading caption…";
+  }
   captionFilter=Object.hasOwn(captionViews,location.hash.slice(1))?location.hash.slice(1):"all";
-  addEventListener("hashchange",()=>{captionFilter=Object.hasOwn(captionViews,location.hash.slice(1))?location.hash.slice(1):"all";selectedCaption=null;renderDesk();});
+  addEventListener("hashchange",()=>{captionFilter=Object.hasOwn(captionViews,location.hash.slice(1))?location.hash.slice(1):"all";renderDesk();});
 }
 function dateLabel(value){return new Intl.DateTimeFormat("en-KE",{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Nairobi"}).format(new Date(value));}
 function renderDesk(){
+  if(captionId){
+    desk("captionBack").href=captionUrl(null);
+    const item=captionItems.find(row=>row.id===captionId);
+    const signature=JSON.stringify(item??null);
+    if(renderedCaption===signature) return;
+    renderedCaption=signature;
+    desk("deskDetails").replaceChildren();
+    if(!item){desk("deskDetails").textContent="This caption is unavailable.";return;}
+    const meta=document.createElement("p");
+    meta.className="caption-page-meta";
+    meta.textContent=captionViews[item.decision||"pending"]+" · "+dateLabel(item.created_at);
+    desk("deskDetails").append(meta);
+    renderCaptionDetail(item);
+    return;
+  }
   const counts={all:captionItems.length,pending:0,approve:0,request_changes:0,reject:0};
   for(const item of captionItems)counts[item.decision||"pending"]++;
   desk("deskTitle").textContent=captionFilter==="all"?"Overview":captionViews[captionFilter];
@@ -710,19 +761,16 @@ function renderDesk(){
   const matches=captionItems.filter(i=>(captionFilter==="all"||(i.decision||"pending")===captionFilter)&&[i.result.caption,...i.sources.map(s=>s.source_ref),i.reviewer].some(x=>x&&x.toLowerCase().includes(term)));
   const rows=desk("deskRows");rows.replaceChildren();
   for(const item of matches){
-    const row=document.createElement("button");row.className="desk-row";row.ariaExpanded=String(selectedCaption===item.id);
+    const row=document.createElement("a");row.className="desk-row";row.href=captionUrl(item.id);
     const status=item.decision||"pending";row.innerHTML='<span class="desk-row-meta"><span class="desk-chip '+status+'">'+esc(captionViews[status])+'</span><time>'+esc(dateLabel(item.created_at))+'</time></span><strong>'+esc(item.result.caption||"Held for clarification")+'</strong><span class="desk-open">Review details →</span>';
-    row.onclick=()=>openCaption(item);rows.append(row);
+    rows.append(row);
   }
   if(!matches.length)rows.textContent=term?"No captions match your search.":"No captions in this view.";
   const events=captionItems.filter(i=>i.decision).sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,5);
   const ev=desk("deskEvents");ev.replaceChildren();
-  for(const item of events){const btn=document.createElement("button");btn.innerHTML='<strong>'+esc(captionViews[item.decision])+'</strong><span>'+esc(item.reviewer)+' · '+esc(dateLabel(item.decided_at))+'</span>';btn.onclick=()=>openCaption(item);ev.append(btn);}
+  for(const item of events){const btn=document.createElement("a");btn.href=captionUrl(item.id);btn.innerHTML='<strong>'+esc(captionViews[item.decision])+'</strong><span>'+esc(item.reviewer)+' · '+esc(dateLabel(item.decided_at))+'</span>';ev.append(btn);}
   if(!events.length)ev.textContent="No decisions recorded yet.";
-  desk("deskDetails").replaceChildren();
-  if(selectedCaption&&matches.some(i=>i.id===selectedCaption))renderCaptionDetail(matches.find(i=>i.id===selectedCaption));
 }
-function openCaption(item){selectedCaption=item.id;desk("deskDetails").replaceChildren();renderCaptionDetail(item);desk("deskDetails").scrollIntoView({block:"start"});}
 async function loadCaptionReview(){
   clearTimeout(reworkPoll);
   try{
@@ -734,7 +782,7 @@ async function loadCaptionReview(){
     }
     captionItems=items;renderDesk();
     if(items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
-  }catch{desk("deskRows").textContent="Could not load captions. Select Refresh to retry.";}
+  }catch{desk(captionId?"deskDetails":"deskRows").textContent="Could not load captions. Select Refresh to retry.";renderedCaption=undefined;}
 }
 function mountRevisionComments(item,article){
   const panel=document.createElement("section");
@@ -819,8 +867,9 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
           const label=line("p",message);label.className="rework-status";label.setAttribute("role","status");
           if(status==="working"){const spinner=document.createElement("span");spinner.className="rework-spinner";spinner.setAttribute("aria-hidden","true");label.prepend(spinner);}
           if(status==="ready"){
-            const button=line("button","Open revised caption");
-            button.onclick=()=>{const replacement=captionItems.find(row=>row.id===item.rework.replacement_id);if(replacement)openCaption(replacement);};
+            const link=line("a","Open revised caption");
+            link.className="caption-related-link";
+            link.href=captionUrl(item.rework.replacement_id);
           }
         }
         return;
