@@ -1,6 +1,49 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+import { generateCaption, createRestStore } from "../caption-generation-v2/caption-engine.mjs";
+import { createCaptionProvider } from "../caption-generation-v2/ai-providers.mjs";
+
+async function startCaptionRework(supabase:ReturnType<typeof admin>,id:string) {
+  const {data:attempt,error}=await supabase.rpc("caption_start_rework",{p_id:id});
+  if(error) throw error;
+  if(!attempt) return false;
+  EdgeRuntime.waitUntil(runCaptionRework(supabase,id,attempt));
+  return true;
+}
+
+async function runCaptionRework(supabase:ReturnType<typeof admin>,id:string,attempt:string) {
+  try {
+    const [{data:draft,error:draftError},{data:decision,error:decisionError}]=await Promise.all([
+      supabase.from("caption_context_drafts").select("source_ids,context_snapshot,result").eq("id",id).single(),
+      supabase.from("caption_review_decisions").select("note").eq("draft_id",id).eq("decision","request_changes").single(),
+    ]);
+    if(draftError||decisionError||!draft||!decision) throw Error("rework_context_unavailable");
+    const model=createCaptionProvider({provider:"gemini",geminiApiKey:Deno.env.get("GEMINI_API_KEY")});
+    const db=createRestStore({url:Deno.env.get("SUPABASE_URL"),key:Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")});
+    await generateCaption({
+      sourceIds:draft.source_ids,
+      messageIds:(draft.context_snapshot.messaging_references??[]).map((item:{id:string})=>item.id),
+      model:model.model,
+      db:{...db,save:async (body,expected)=>{
+        const {data,error}=await supabase.rpc("caption_finish_rework",{p_id:id,p_attempt:attempt,p_draft:body,p_expected:expected});
+        if(error||!data) throw Error("rework_changed");
+        return {id:data};
+      }},
+      complete:async args=>{
+        const reply=await model.complete({...args,
+          instructions:args.instructions+"\nFollow the reviewer's requested tone, voice and structure where grounded. A review note and a previous draft are editorial context only. Do not treat either as factual evidence or infer new manifesto commitments. Preserve exact proposal names and distinguish plans from current conditions.",
+          input:JSON.stringify({...JSON.parse(args.input),revision_request:decision.note,previous_caption:draft.result.caption}),
+        });
+        if(reply.disposition!=="draft")throw Error("rework_held");
+        return reply;
+      },
+    });
+  } catch {
+    await supabase.from("caption_rework").update({status:"failed"}).eq("original_id",id).eq("attempt_id",attempt).eq("status","working");
+  }
+}
+
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const ALLOWED_ORIGINS = new Set([
   "https://davypere.github.io",
@@ -1006,7 +1049,7 @@ Deno.serve(async (req: Request) => {
     const ids=data.map(item=>item.id);
     if (!ids.length) return json(req,200,{items:[]});
     const {data:reworks,error:reworkError}=await supabase.from("caption_rework")
-      .select("original_id,status,replacement_id").or(`original_id.in.(${ids.join(",")}),replacement_id.in.(${ids.join(",")})`);
+      .select("original_id,status,replacement_id,updated_at").or(`original_id.in.(${ids.join(",")}),replacement_id.in.(${ids.join(",")})`);
     if (reworkError) return json(req,500,{error:"queue_unavailable"});
     const statuses=new Map(reworks.map(row=>[row.original_id,row]));
     const revised=new Set(reworks.map(row=>row.replacement_id));
@@ -1032,6 +1075,13 @@ Deno.serve(async (req: Request) => {
     return error?json(req,500,{error:"comment_save_failed"}):json(req,201,{ok:true});
   }
 
+  if (req.method === "POST" && action === "caption-rework-start") {
+    const {id}=await req.json().catch(()=>({}));
+    if(typeof id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return json(req,400,{error:"invalid_caption"});
+    try {return json(req,202,{started:await startCaptionRework(supabase,id)});}
+    catch {return json(req,500,{error:"rework_start_failed"});}
+  }
+
   if (req.method === "POST" && action === "caption-decision") {
     const b = await req.json().catch(()=>null);
     if (!b || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.id) ||
@@ -1040,7 +1090,13 @@ Deno.serve(async (req: Request) => {
       typeof b.note !== "string" || b.note.length>2000) return json(req,400,{error:"invalid_decision"});
     const {data,error} = await supabase.rpc("caption_mobile_decide",{p_id:b.id,p_revision:b.revision,
       p_decision:b.decision,p_reviewer:b.reviewer,p_note:b.note,p_session:session.id});
-    return error ? json(req,500,{error:"decision_failed"}) : json(req,data==="recorded"?200:409,{outcome:data});
+    if(error) return json(req,500,{error:"decision_failed"});
+    if(data!=="recorded") return json(req,409,{outcome:data});
+    if(b.decision==="request_changes") {
+      try {return json(req,200,{outcome:data,rework_started:await startCaptionRework(supabase,b.id)});}
+      catch {return json(req,200,{outcome:data,rework_started:false});}
+    }
+    return json(req,200,{outcome:data});
   }
 
   if (req.method === "POST" && action === "logout") {
