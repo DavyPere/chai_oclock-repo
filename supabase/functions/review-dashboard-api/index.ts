@@ -1006,11 +1006,32 @@ Deno.serve(async (req: Request) => {
     const ids=data.map(item=>item.id);
     if (!ids.length) return json(req,200,{items:[]});
     const {data:reworks,error:reworkError}=await supabase.from("caption_rework")
-      .select("original_id,status,replacement_id").in("original_id",ids);
+      .select("original_id,status,replacement_id").or(`original_id.in.(${ids.join(",")}),replacement_id.in.(${ids.join(",")})`);
     if (reworkError) return json(req,500,{error:"queue_unavailable"});
     const statuses=new Map(reworks.map(row=>[row.original_id,row]));
-    return json(req,200,{items:data.map(item=>({...item,rework:statuses.get(item.id)??null}))});
+    const revised=new Set(reworks.map(row=>row.replacement_id));
+    return json(req,200,{items:data.map(item=>({...item,rework:statuses.get(item.id)??null,is_revision:revised.has(item.id)}))});
   }
+  if (action === "caption-revision-comments" && ["GET","POST"].includes(req.method)) {
+    const u=new URL(req.url);
+    const body=req.method==="POST"?await req.json().catch(()=>null):null;
+    const id=req.method==="GET"?u.searchParams.get("id"):body?.id;
+    if (typeof id!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return json(req,400,{error:"invalid_revision"});
+    const {data:revision,error:lookupError}=await supabase.from("caption_rework").select("replacement_id").eq("replacement_id",id).eq("status","ready").maybeSingle();
+    if (lookupError) return json(req,500,{error:"revision_lookup_failed"});
+    if (!revision) return json(req,404,{error:"revision_not_found"});
+    if (req.method==="GET") {
+      const {data,error}=await supabase.from("caption_revision_comments").select("id,reviewer,comment,created_at")
+        .eq("draft_id",id).order("created_at",{ascending:false}).order("id").limit(100);
+      return error?json(req,500,{error:"comments_unavailable"}):json(req,200,{comments:data});
+    }
+    const reviewer=typeof body.reviewer==="string"?body.reviewer.trim():"";
+    const comment=typeof body.comment==="string"?body.comment.trim():"";
+    if (!reviewer||reviewer.length>100||!comment||comment.length>2000) return json(req,400,{error:"invalid_comment"});
+    const {error}=await supabase.from("caption_revision_comments").insert({draft_id:id,session_id:session.id,reviewer,comment});
+    return error?json(req,500,{error:"comment_save_failed"}):json(req,201,{ok:true});
+  }
+
   if (req.method === "POST" && action === "caption-decision") {
     const b = await req.json().catch(()=>null);
     if (!b || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(b.id) ||
