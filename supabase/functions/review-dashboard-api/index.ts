@@ -471,6 +471,59 @@ Deno.serve(async (req: Request) => {
     return json(req, 401, { error: "unauthorized" });
   }
 
+  if (action === "caption-photo-picker" && req.method === "GET") {
+    const draftId=url.searchParams.get("id");
+    const {data:draft,error}=await supabase.from("caption_mobile_review").select("decision,approval_available,sources").eq("id",draftId).maybeSingle();
+    if(error) return json(req,400,{error:"caption_unavailable"});
+    if(!draft || draft.decision!=="approve" || !draft.approval_available || draft.sources.some((source:{source_ref:string;verified_by:string})=>/^Synthetic /i.test(source.source_ref)||source.verified_by?.startsWith("fixture-"))) return json(req,409,{error:"approval_required"});
+    const [{data:assets,error:assetError},{data:staged,error:stageError}]=await Promise.all([
+      supabase.from("assets").select("id,storage_path,mime_type").eq("storage_bucket","source-media").eq("asset_type","source_image")
+        .in("source",["caption_staging_upload","field_report_upload"]).in("mime_type",["image/jpeg","image/png","image/webp"])
+        .order("created_at",{ascending:false}).limit(40),
+      supabase.from("caption_staging_packages").select("edition,asset_id,package_id,staged_at").eq("draft_id",draftId).order("staged_at",{ascending:false}).limit(20)
+    ]);
+    if(assetError||stageError) return json(req,500,{error:"photo_picker_unavailable"});
+    const paths=assets.map(asset=>asset.storage_path);
+    const {data:links}=paths.length ? await supabase.storage.from("source-media").createSignedUrls(paths,900) : {data:[]};
+    const signed=new Map((links??[]).map(link=>[link.path,link.signedUrl]));
+    return json(req,200,{drive_url:"https://drive.google.com/drive/folders/1Ws2EZQHBh2B_Uz8CeDbt-UAHoe7BGsrO",
+      photos:assets.filter(asset=>signed.get(asset.storage_path)).map(asset=>({id:asset.id,url:signed.get(asset.storage_path)})),staged});
+  }
+
+  if (action === "caption-photo-upload" && req.method === "POST") {
+    const form=await req.formData().catch(()=>null);
+    const file=form?.get("file");
+    const draftId=form?.get("id");
+    const ext:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+    if(!(file instanceof File)||!Object.hasOwn(ext,file.type)||file.size<12||file.size>12*1024*1024 || typeof draftId!=="string")
+      return json(req,400,{error:"invalid_photo"});
+    const {data:draft}=await supabase.from("caption_mobile_review").select("decision,approval_available,sources").eq("id",draftId).maybeSingle();
+    if(!draft||draft.decision!=="approve"||!draft.approval_available||draft.sources.some((source:{source_ref:string;verified_by:string})=>/^Synthetic /i.test(source.source_ref)||source.verified_by?.startsWith("fixture-"))) return json(req,409,{error:"approval_required"});
+    const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
+    const signature=file.type==="image/jpeg"?[255,216,255]:file.type==="image/png"?[137,80,78,71,13,10,26,10]:[82,73,70,70];
+    if(!signature.every((value,index)=>header[index]===value) || (file.type==="image/webp" && ![87,69,66,80].every((value,index)=>header[index+8]===value)))
+      return json(req,400,{error:"invalid_photo"});
+    const objectPath=`caption-staging/${draftId}/${crypto.randomUUID()}.${ext[file.type]}`;
+    const media=supabase.storage.from("source-media");
+    const {error:uploadError}=await media.upload(objectPath,file,{contentType:file.type,upsert:false});
+    if(uploadError) return json(req,500,{error:"photo_upload_failed"});
+    const {data:asset,error:assetError}=await supabase.from("assets").insert({storage_bucket:"source-media",storage_path:objectPath,asset_type:"source_image",source:"caption_staging_upload",mime_type:file.type}).select("id").single();
+    if(assetError){await media.remove([objectPath]);return json(req,500,{error:"photo_upload_failed"});}
+    return json(req,201,{asset_id:asset.id});
+  }
+
+  if (action === "caption-stage-photo" && req.method === "POST") {
+    const body=await req.json().catch(()=>null);
+    const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+    if(!body||!uuid.test(body.id)||!uuid.test(body.asset_id)||!/^[0-9a-f]{32}$/.test(body.revision)||
+       !["morning","evening"].includes(body.edition)||body.cleared!==true)
+       return json(req,400,{error:"invalid_stage_request"});
+    const {data,error}=await supabase.rpc("caption_stage_photo",{p_id:body.id,p_revision:body.revision,p_edition:body.edition,p_asset:body.asset_id,p_session:session.id,p_actor:session.actor});
+    if(error) return json(req,500,{error:"staging_failed"});
+    const result=data?.[0];
+    return json(req,result?.package_id?200:409,result??{outcome:"staging_failed"});
+  }
+
   if (req.method === "GET" && action === "queue") {
     try {
       return json(req, 200, { items: await queueData(supabase) });
