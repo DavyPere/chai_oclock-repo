@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f4f2ed">
+  <meta name="theme-color" content="#E5030E">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co data:; connect-src https://jrdtelveihwusdtpgnks.supabase.co; style-src 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
-  <title>Chai O'Clock Review</title>
+  <title>Chai O’Clock Media · Review</title>
   <style>
     :root{
       font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -124,18 +124,19 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 .caption-rework-notice strong{display:flex;gap:9px;align-items:center}
 .caption-rework-notice p{margin:6px 0 0;font-size:14px}
 </style>
+  <link rel="stylesheet" href="./assets/brand.css">
 </head>
 <body>
 <header id="appHeader" class="hidden">
   <div class="top">
-    <div><div class="brand">Chai O'Clock</div><div class="sub">Review & approval</div></div>
+    <div><span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span><div class="sub">Review & approval</div></div>
     <button class="small" onclick="logout()">Log out</button>
   </div>
 </header>
 
 <main>
   <section id="setupGate" class="gate hidden">
-    <h1>Chai O'Clock</h1>
+    <h1><span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span></h1>
     <h2>Authorize this browser</h2>
     <p>This one-time link is valid for setup. Press the button below to authorize this browser for the private review dashboard.</p>
     <button id="setupButton" onclick="authorizeBrowser()">Authorize this browser</button>
@@ -143,7 +144,7 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
   </section>
 
   <section id="loginGate" class="gate hidden">
-    <h1>Chai O'Clock</h1>
+    <h1><span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span></h1>
     <h2>Creative Operations Portal</h2>
     <p>This is the public entry point for Chai O'Clock. Selected creative work is available below. Internal review, evidence, approval controls, and production notes remain protected.</p>
     <p style="font-size:13px;margin-top:18px">Authorized team members can open a current one-time setup link to connect this browser to the private workspace.</p>
@@ -207,7 +208,7 @@ function show(id) {
     document.getElementById("appHeader").classList.remove("hidden");
   }
   if (id === "loginGate" && new URLSearchParams(location.search).get("view")==="captions") {
-    const gate=document.getElementById(id);gate.innerHTML='<h1>Caption studio</h1><h2>Reviewer access</h2><p>Open your one-time reviewer setup link on this device to see generated captions, approvals and review history.</p>';return;
+    const gate=document.getElementById(id);gate.innerHTML='<span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span><h1>Caption studio</h1><h2>Reviewer access</h2><p>Open your one-time reviewer setup link on this device to see generated captions, approvals and review history.</p>';return;
   }
   if (id === "loginGate") {
     document.getElementById("publicGallery").classList.remove("hidden");
@@ -721,7 +722,7 @@ function captionUrl(id){
 }
 const desk=id=>document.getElementById(id);
 function mountCaptionDesk(){
-  desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><b>c</b> Chai O’Clock</a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span>Editorial &nbsp; / &nbsp; Caption studio</span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
+  desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><span class=\"chai-logo\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span></a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span><span class=\"chai-logo chai-detail-brand\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span><span>Caption studio</span></span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
   desk("deskSearch").value=new URLSearchParams(location.search).get("q")||"";
   desk("deskSearch").oninput=()=>{
     history.replaceState(null,"",captionUrl(null));

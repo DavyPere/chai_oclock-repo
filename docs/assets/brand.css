@@ -1,0 +1,49 @@
+:root {
+  --chai-red: #E5030E;
+  --chai-white: #FFFFFF;
+  --chai-black: #171717;
+  --chai-tint: #fff0f1;
+}
+html, body { color: var(--chai-black); }
+.chai-logo {
+  display: inline-block;
+  position: relative;
+  overflow: hidden;
+  vertical-align: middle;
+  width: 126px;
+  max-width: 100%;
+  aspect-ratio: 1451 / 706;
+  background: var(--chai-red);
+}
+.chai-logo img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  width: 112.9%;
+  height: auto;
+  left: -6.96%;
+  top: -95.04%;
+}
+.gate .chai-logo { width: 156px; }
+.chai-detail-brand { display: none; }
+.caption-workspace .caption-detail-page .chai-detail-brand { display: inline-block; width: 79px; }
+.caption-workspace .caption-detail-page .desk-bar { height: auto; min-height: 62px; padding-block: 7px; }
+.caption-workspace { --ink: var(--chai-black); --green: var(--chai-red); --mist: #f6f6f6; }
+.caption-workspace .metric:first-child,
+.caption-workspace #captionTab,
+.desk-side nav a[aria-current] { background: var(--chai-red); color: var(--chai-white); }
+.caption-workspace .desk-open,
+#captionBack, .caption-related-link { color: var(--chai-red); }
+.review-grid .evidence, .caption-workspace .caption-rework-notice {
+  background: var(--chai-tint);
+  color: var(--chai-black);
+  border-color: #f5c5c9;
+}
+.rework-spinner { border-top-color: var(--chai-red); }
+.caption-workspace a:focus-visible, .caption-workspace button:focus-visible {
+  outline: 3px solid var(--chai-red);
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .chai-logo { width: 105px; }
+}
