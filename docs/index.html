@@ -106,6 +106,7 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
  .rework-spinner{width:16px;height:16px;border:2px solid #cbded1;border-top-color:#156642;border-radius:50%;animation:rework-spin .85s linear infinite}
  @keyframes rework-spin{to{transform:rotate(360deg)}}
  @media(prefers-reduced-motion:reduce){.rework-spinner{animation:none}}
+.review-grid .revision-comments{grid-column:1/-1}.revision-comments .comment-history{margin-bottom:16px}.revision-comments .comment-history p{white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -735,6 +736,48 @@ async function loadCaptionReview(){
     if(items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
   }catch{desk("deskRows").textContent="Could not load captions. Select Refresh to retry.";}
 }
+function mountRevisionComments(item,article){
+  const panel=document.createElement("section");
+  panel.className="panel revision-comments";
+  panel.innerHTML='<h3>Follow-up comments</h3><div class="comment-history"></div><form><label>Reviewer name<input class="note" name="reviewer" autocomplete="name" maxlength="100" required></label><label>Additional information<textarea class="note" name="comment" maxlength="2000" rows="3" required></textarea></label><button type="submit">Save comment</button><p role="status"></p></form>';
+  article.append(panel);
+  const history=panel.querySelector(".comment-history"),form=panel.querySelector("form"),status=panel.querySelector("[role=status]");
+  const submit=form.querySelector("button");
+  const reviewer=form.elements.namedItem("reviewer"),comment=form.elements.namedItem("comment");
+  const url=API+"?action=caption-revision-comments&id="+encodeURIComponent(item.id);
+  async function loadComments(){
+    try{
+      const response=await fetch(url,{cache:"no-store",headers:{"x-chai-dashboard-session":sessionToken()}});
+      if(response.status===401){localStorage.removeItem(STORAGE_KEY);show("loginGate");return;}
+      if(!response.ok) throw Error();
+      const {comments}=await response.json();
+      history.replaceChildren();
+      if(!comments.length)history.textContent="No follow-up comments yet.";
+      for(const row of comments){
+        const entry=document.createElement("div");
+        const byline=document.createElement("strong"),message=document.createElement("p");
+        byline.textContent=row.reviewer+" · "+dateLabel(row.created_at);
+        message.textContent=row.comment;
+        entry.append(byline,message);history.append(entry);
+      }
+    }catch{history.textContent="Could not load comments. Reopen this caption to try again.";}
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(!reviewer.value.trim()||!comment.value.trim()) {status.textContent="Enter your name and a comment.";return;}
+    submit.disabled=true;status.textContent="Saving comment…";
+    try{
+      const {res}=await api("caption-revision-comments",{method:"POST",body:JSON.stringify({id:item.id,reviewer:reviewer.value.trim(),comment:comment.value.trim()})});
+      if(res.status===401){show("loginGate");return;}
+      if(!res.ok)throw Error();
+      comment.value="";status.textContent="Comment saved.";
+      await loadComments();
+    }catch{status.textContent="Could not confirm the save. Check the comments before retrying.";}
+    finally{submit.disabled=false;}
+  };
+  loadComments();
+}
+
 function renderCaptionDetail(item){const detailBox=desk("deskDetails");
       const article=document.createElement("article");
       article.className="review-grid";
@@ -764,6 +807,7 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         section("Messaging Bank reference");
         line("p",ref.exact_text);
       }
+      if(item.is_revision)mountRevisionComments(item,article);
       if(item.decision) {
         section("Editorial decision");
         line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
