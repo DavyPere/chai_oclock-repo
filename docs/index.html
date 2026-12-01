@@ -99,6 +99,10 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 #deskRows,#deskEvents{margin-top:16px;font-size:14px;color:#58675d}.caption-workspace #app .desk-row,.caption-workspace #deskEvents button{display:grid;border:0;border-top:1px solid #e6ebe6;text-align:left;border-radius:0;width:100%;padding:15px 0;gap:8px;justify-content:stretch}.desk-row-meta{display:flex;justify-content:space-between;gap:8px;align-items:center}.desk-row time,#deskEvents span{color:#627167;font:normal 12px system-ui}.desk-row strong{font-size:17px;line-height:1.45}.desk-chip{border-radius:99px;padding:5px 9px;background:#f4f0db;color:#674e13;font-size:11px}.desk-chip.approve{background:#e1f2e7;color:#18592d}.desk-open{font-size:12px;color:var(--green)}.review-grid .evidence{background:#deefe2}.review-grid .lead-copy{font-size:24px}.desk-main :focus-visible{outline:3px solid #3a8559;outline-offset:2px}
 @media(max-width:750px){.caption-workspace #app:not(.hidden){display:block}.desk-side{padding:12px 14px;border:0}.desk-side small,.desk-side nav:last-child{display:none}.desk-side nav{display:flex;gap:4px;overflow:auto;margin-top:12px}.desk-side nav a{white-space:nowrap;gap:6px;padding:9px}.desk-bar{height:48px}.desk-heading{margin:18px 0 12px}.desk-columns{grid-template-columns:1fr}.metric{padding:12px;gap:9px}.metric>span{font-size:12px}.metric i,.metric em{display:none}.metric strong{font-size:28px}#deskMetrics{gap:6px}.desk-list,.desk-activity{padding:15px}.desk-main{padding:0 12px 36px}}
 
+ .rework-status{display:flex;align-items:center;gap:8px;color:#364c3f;font-size:14px}
+ .rework-spinner{width:16px;height:16px;border:2px solid #cbded1;border-top-color:#156642;border-radius:50%;animation:rework-spin .85s linear infinite}
+ @keyframes rework-spin{to{transform:rotate(360deg)}}
+ @media(prefers-reduced-motion:reduce){.rework-spinner{animation:none}}
 </style>
 </head>
 <body>
@@ -683,7 +687,7 @@ async function logout() {
 }
 
 const captionViews={all:"All captions",pending:"Awaiting review",approve:"Approved",request_changes:"Changes requested",reject:"Rejected"};
-let captionItems=[], captionFilter="all", selectedCaption=null;
+let captionItems=[], captionFilter="all", selectedCaption=null, reworkPoll;
 const desk=id=>document.getElementById(id);
 function mountCaptionDesk(){
   desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><b>c</b> Chai O’Clock</a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span>Editorial &nbsp; / &nbsp; Caption studio</span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
@@ -716,6 +720,7 @@ function renderDesk(){
 }
 function openCaption(item){selectedCaption=item.id;desk("deskDetails").replaceChildren();renderCaptionDetail(item);desk("deskDetails").scrollIntoView({block:"start"});}
 async function loadCaptionReview(){
+  clearTimeout(reworkPoll);
   try{
     const items=[];let offset=0;
     for(;;){const {res,body}=await api("caption-review",{},offset); 
@@ -724,6 +729,7 @@ async function loadCaptionReview(){
       items.push(...body.items);if(body.items.length<100)break;offset+=body.items.length;
     }
     captionItems=items;renderDesk();
+    if(items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
   }catch{desk("deskRows").textContent="Could not load captions. Select Refresh to retry.";}
 }
 function renderCaptionDetail(item){const detailBox=desk("deskDetails");
@@ -760,6 +766,16 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
         line("p",new Date(item.decided_at).toLocaleString());
         if(item.note) line("p",item.note);
+        if(item.decision==="request_changes"){
+          const status=item.rework?.status;
+          const message={working:"Reworking caption…",ready:"Revised caption ready for review",failed:"Rework failed"}[status] || "Change request saved · awaiting rework";
+          const label=line("p",message);label.className="rework-status";label.setAttribute("role","status");
+          if(status==="working"){const spinner=document.createElement("span");spinner.className="rework-spinner";spinner.setAttribute("aria-hidden","true");label.prepend(spinner);}
+          if(status==="ready"){
+            const button=line("button","Open revised caption");
+            button.onclick=()=>{const replacement=captionItems.find(row=>row.id===item.rework.replacement_id);if(replacement)openCaption(replacement);};
+          }
+        }
         return;
       }
       if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");
@@ -783,6 +799,7 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         if(!event.submitter || !name.value.trim()) return;
         const decision=event.submitter.value;
         buttons.forEach(b=>b.disabled=true);
+        feedback.textContent=decision==="request_changes"?"Saving change request…":"Saving decision…";
         try {
           const reply=await api("caption-decision",{method:"POST",body:JSON.stringify({id:item.id,revision:item.revision,reviewer:name.value.trim(),note:note.value,decision})});
           if(reply.res.status===401){show("loginGate");return;}
