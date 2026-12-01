@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#E5030E">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co data:; connect-src https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co data: blob:; connect-src https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
   <title>Chai O’Clock Media · Review</title>
   <style>
     :root{
@@ -123,6 +123,7 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 .caption-rework-notice{background:#e6f2e8;border:1px solid #c4ddca;border-radius:14px;padding:14px 16px;margin-bottom:16px;color:#234530}
 .caption-rework-notice strong{display:flex;gap:9px;align-items:center}
 .caption-rework-notice p{margin:6px 0 0;font-size:14px}
+.caption-staging form label{display:block;margin:12px 0}.caption-staging .caption-photo-clearance input{margin-right:6px}.caption-staging figure{margin:18px 0;padding:12px;background:#f6f6f6;border-radius:12px}.caption-staging figure img{display:block;max-width:100%;max-height:430px;margin:auto;border-radius:8px}.caption-staging figcaption{margin-top:12px;white-space:pre-wrap}.caption-photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px}.caption-photo-grid button{padding:3px;overflow:hidden}.caption-photo-grid img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}.caption-staging select{background:white}
 </style>
   <link rel="stylesheet" href="./assets/brand.css">
   <link rel="manifest" href="./caption.webmanifest">
@@ -966,6 +967,89 @@ function reworkNotice(item) {
   }
   return notice;
 }
+function mountCaptionStaging(item,article){
+  const panel=document.createElement("section");
+  panel.className="panel caption-staging";
+  panel.innerHTML='<h3>Photo and staging</h3><p role="status">Loading photo picker…</p>';
+  article.append(panel);
+  const initialStatus=panel.querySelector("[role=status]");
+  const types=["image/jpeg","image/png","image/webp"];
+  let localPhoto,assetId,objectUrl;
+  function openPicker(data){
+    panel.innerHTML='<h3>Photo and staging</h3><a class="caption-related-link" target="_blank" rel="noopener noreferrer">Open Google Drive photo folder ↗</a><p>On iPhone, choose a photo below and tap Browse to use Drive in Files. You can also save a photo from Drive first.</p><form><label>Choose a photo<input class="note" type="file" accept="image/jpeg,image/png,image/webp"></label><div class="caption-photo-library"></div><figure hidden><img alt="Selected photo preview"><figcaption></figcaption></figure><label>Edition<select class="note" name="edition" required><option value="">Select edition</option><option value="morning">Morning</option><option value="evening">Evening</option></select></label><label class="caption-photo-clearance"><input type="checkbox" required> I confirm this photo is cleared to use.</label><button type="submit" disabled>Send to staging</button><p role="status"></p></form><div class="caption-staging-history"></div>';
+    panel.querySelector("a").href=data.drive_url;
+    const form=panel.querySelector("form"), file=form.querySelector('input[type="file"]');
+    const status=form.querySelector("[role=status]"), button=form.querySelector("button[type=submit]");
+    const preview=form.querySelector("figure"), image=preview.querySelector("img");
+    const history=panel.querySelector(".caption-staging-history");
+    preview.querySelector("figcaption").textContent=item.result.caption;
+    for(const entry of data.staged){
+      const line=document.createElement("p");
+      line.textContent="Sent to "+entry.edition+" staging · "+dateLabel(entry.staged_at);
+      history.append(line);
+    }
+    function showPhoto(url){
+      if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=null;}
+      if(!url){preview.hidden=true;image.removeAttribute("src");button.disabled=true;return;}
+      preview.hidden=false;
+      button.disabled=true;
+      image.onload=()=>{button.disabled=false;};
+      image.onerror=()=>{status.textContent="This image could not be previewed. Choose another photo.";button.disabled=true;};
+      image.src=url;
+    }
+    file.onchange=()=>{
+      localPhoto=file.files[0];assetId=null;status.textContent="";
+      if(!localPhoto||!types.includes(localPhoto.type)||!localPhoto.size||localPhoto.size>12*1024*1024){
+        localPhoto=null;showPhoto(null);status.textContent="Choose a JPEG, PNG or WebP photo up to 12 MB.";return;
+      }
+      const url=URL.createObjectURL(localPhoto);
+      showPhoto(url);objectUrl=url;
+    };
+    const library=form.querySelector(".caption-photo-library");
+    if(data.photos.length){
+      const heading=document.createElement("p");heading.textContent="Or choose from Chai O’Clock uploads";
+      const grid=document.createElement("div");grid.className="caption-photo-grid";
+      library.append(heading,grid);
+      data.photos.forEach((photo,index)=>{
+        const pick=document.createElement("button");pick.type="button";
+        const thumb=document.createElement("img");thumb.src=photo.url;thumb.alt="Choose uploaded photo "+(index+1);thumb.loading="lazy";
+        pick.append(thumb);grid.append(pick);
+        pick.onclick=()=>{file.value="";localPhoto=null;assetId=photo.id;status.textContent="";showPhoto(photo.url);};
+      });
+    }
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(button.disabled||(!assetId&&!localPhoto))return;
+      const edition=form.elements.namedItem("edition").value;
+      const controls=Array.from(form.elements).filter(el=>!el.disabled);
+      controls.forEach(el=>el.disabled=true);
+      try{
+        if(!assetId){
+          status.textContent="Uploading photo…";
+          const body=new FormData();body.set("id",item.id);body.set("file",localPhoto);
+          const upload=await fetch(API+"?action=caption-photo-upload",{method:"POST",headers:{"x-chai-dashboard-session":sessionToken()},body});
+          if(upload.status===401){localStorage.removeItem(STORAGE_KEY);show("loginGate");return;}
+          if(!upload.ok)throw Error("The photo could not be uploaded. Check the file and try again.");
+          assetId=(await upload.json()).asset_id;
+        }
+        status.textContent="Sending caption and photo to staging…";
+        const {res,body}=await api("caption-stage-photo",{method:"POST",body:JSON.stringify({id:item.id,asset_id:assetId,revision:item.revision,edition,cleared:true})});
+        if(res.status===401){show("loginGate");return;}
+        if(!res.ok)throw Error(body.outcome==="approval_required"?"The caption or evidence changed. Refresh and check its approval.":"Staging could not be confirmed. Try again.");
+        status.textContent=body.outcome==="already_staged"?"This pair was already sent to "+edition+" staging.":"Sent to "+edition+" staging. Open your iPhone staging shortcut and select that edition.";
+      }catch(error){status.textContent=error.message;}
+      finally{controls.forEach(el=>el.disabled=false);}
+    };
+  }
+  fetch(API+"?action=caption-photo-picker&id="+encodeURIComponent(item.id),{cache:"no-store",headers:{"x-chai-dashboard-session":sessionToken()}})
+    .then(async response=>{
+      if(response.status===401){localStorage.removeItem(STORAGE_KEY);show("loginGate");return;}
+      if(response.status===409){initialStatus.textContent="This caption is unavailable for staging.";return;}
+      if(!response.ok)throw Error();
+      openPicker(await response.json());
+    }).catch(()=>{initialStatus.textContent="Could not load the photo picker. Select Refresh to try again.";});
+}
+
 function renderCaptionDetail(item){const detailBox=desk("deskDetails");
       if(item.decision==="request_changes")detailBox.append(reworkNotice(item));
       const article=document.createElement("article");
@@ -1002,6 +1086,7 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
         line("p",new Date(item.decided_at).toLocaleString());
         if(item.note) line("p",item.note);
+        if(item.decision==="approve")mountCaptionStaging(item,article);
         return;
       }
       if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");
