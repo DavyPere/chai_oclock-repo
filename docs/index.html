@@ -785,7 +785,9 @@ async function loadCaptionReview(){
       items.push(...body.items);if(body.items.length<100)break;offset+=body.items.length;
     }
     captionItems=items;renderDesk();
-    if(items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
+    const openDraft=captionId && items.find(item=>item.id===captionId);
+    const waiting=openDraft?.decision==="request_changes" && !openDraft.rework;
+    if(waiting || items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
   }catch{desk(captionId?"deskDetails":"deskRows").textContent="Could not load captions. Select Refresh to retry.";renderedCaption=undefined;}
 }
 function mountRevisionComments(item,article){
