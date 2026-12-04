@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#E5030E">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; connect-src 'self' https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Caption ideas · Chai O’Clock Media</title>
+  <link rel="stylesheet" href="./assets/posts.css">
+  <link rel="stylesheet" href="./assets/navigation.css">
+  <script src="./navigation.js" defer></script>
+  <script src="./ideas.js" defer></script>
+</head>
+<body>
+  <nav class="workspace-navigation" aria-label="Page navigation"><a data-workspace-back href="./?view=captions"><span aria-hidden="true">←</span> Back to captions</a><a href="./ideas.html" aria-current="page">Caption ideas</a></nav>
+  <header class="site-header">
+    <a href="./?view=captions" aria-label="Chai O’Clock caption studio"><img src="./assets/chai-oclock-media.webp" alt="Chai O’Clock Media"></a>
+    <nav aria-label="Workspace"><a href="./?view=captions">Captions</a><a href="./posts.html">Posts</a></nav>
+  </header>
+  <main>
+    <section id="access" hidden><h1>Reviewer access</h1><p>Open Caption Studio in this browser to authorise reviewer access, then return here.</p><a class="button primary" href="./?view=captions">Open Caption Studio</a></section>
+    <section id="ideas-workspace" hidden>
+      <div class="page-heading"><div><h1>Caption ideas</h1><p>Save the topics, activities and details you’d like made into captions.</p></div></div>
+      <form id="idea-form" class="panel">
+        <h2 id="form-heading">New idea</h2>
+        <label>Topic<input id="idea-title" name="title" maxlength="160" required placeholder="What should the caption be about?"></label>
+        <label>Details<textarea id="idea-notes" name="notes" maxlength="5000" rows="5" placeholder="Add the activity, location, points to cover and source links you have."></textarea></label>
+        <p class="muted">Ideas guide the writing. Factual details still need verified sources before a caption can be approved.</p>
+        <div class="button-row"><button id="idea-save" type="submit" class="primary">Save idea</button><button id="idea-cancel" type="button" hidden>Cancel edit</button></div>
+        <p id="form-status" role="status" aria-live="polite"></p>
+      </form>
+      <div class="library-tools"><label>Show<select id="idea-filter"><option value="new">Ideas to make</option><option value="used">Made into captions</option><option value="archived">Archived</option><option value="all">All ideas</option></select></label><button id="idea-refresh">Refresh</button></div>
+      <p id="idea-status" role="status" aria-live="polite"></p>
+      <div id="idea-list"></div><button id="idea-more" hidden>Load more ideas</button>
+    </section>
+  </main>
+</body>
+</html>

@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { generateCaption, createRestStore } from "../caption-generation-v2/caption-engine.mjs";
 import { createCaptionProvider } from "../caption-generation-v2/ai-providers.mjs";
 import { handlePostReview } from "./post-review.ts";
+import { handleCaptionLibrary } from "./caption-library.ts";
 
 async function startCaptionRework(supabase:ReturnType<typeof admin>,id:string) {
   const {data:attempt,error}=await supabase.rpc("caption_start_rework",{p_id:id});
@@ -470,6 +471,15 @@ Deno.serve(async (req: Request) => {
   const session = await authenticate(req, supabase);
   if (!session) {
     return json(req, 401, { error: "unauthorized" });
+  }
+
+  if (action.startsWith("idea-") || action === "caption-delete") {
+    try {
+      const result = await handleCaptionLibrary(req, action, supabase, session);
+      return json(req, result.status, result.body);
+    } catch {
+      return json(req, 500, {error: "Caption library is unavailable. Try again."});
+    }
   }
 
   if (action.startsWith("post-")) {

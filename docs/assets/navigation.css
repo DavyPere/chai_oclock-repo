@@ -1,0 +1,13 @@
+.workspace-navigation{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:8px max(14px,calc((100% - 1240px)/2));background:#fff;border-bottom:1px solid #dedede;font:600 14px system-ui,sans-serif}
+.workspace-navigation a{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 12px;border:1px solid #dedede;border-radius:10px;background:#fff;color:#171717;text-decoration:none}
+.workspace-navigation a:focus-visible{outline:3px solid #E5030E;outline-offset:3px}
+.workspace-navigation a:hover{background:#fff0f1;border-color:#E5030E}
+.caption-delete{min-height:44px;padding:10px 14px;border:1px solid #efb8bc;border-radius:10px;background:#fff;color:#a40109;cursor:pointer;font:600 14px system-ui}
+.caption-delete:disabled{opacity:.6;cursor:wait}
+.caption-delete-status{color:#a40109;font:14px system-ui}
+.caption-list-entry{border-top:1px solid #e6ebe6;padding-bottom:12px}
+.caption-workspace #app .caption-list-entry .desk-row{border-top:0}
+.idea-notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.idea-title{overflow-wrap:anywhere}
+.idea-controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.idea-card{margin-top:16px}

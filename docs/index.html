@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#E5030E">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co data: blob:; connect-src https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co data: blob:; connect-src https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
   <title>Chai O’Clock Media · Review</title>
   <style>
     :root{
@@ -131,8 +131,11 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
   <link rel="apple-touch-icon" href="./assets/chai-app-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <style>.caption-alert-status:empty{display:none}.caption-alert-status{font-size:13px;color:#454545;margin:8px 0}.caption-workspace .desk-bar{height:auto;min-height:61px;flex-wrap:wrap;padding-block:8px}</style>
+  <link rel="stylesheet" href="./assets/navigation.css">
+  <script src="./navigation.js" defer></script>
 </head>
 <body>
+<nav class="workspace-navigation" aria-label="Page navigation"><a data-workspace-back href="./?view=captions"><span aria-hidden="true">←</span> Back to captions</a><a href="./ideas.html">Caption ideas</a></nav>
 <header id="appHeader" class="hidden">
   <div class="top">
     <div><span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span><div class="sub">Review & approval</div></div>
@@ -900,7 +903,8 @@ function renderDesk(){
   for(const item of matches){
     const row=document.createElement("a");row.className="desk-row";row.href=captionUrl(item.id);
     const status=item.decision||"pending";row.innerHTML='<span class="desk-row-meta"><span class="desk-chip '+status+'">'+esc(captionViews[status])+'</span><time>'+esc(dateLabel(item.created_at))+'</time></span><strong>'+esc(item.result.caption||"Held for clarification")+'</strong><span class="desk-open">Review details →</span>';
-    rows.append(row);
+    const entry=document.createElement("div");entry.className="caption-list-entry";
+    entry.append(row,captionDeleteControl(item));rows.append(entry);
   }
   if(!matches.length)rows.textContent=term?"No captions match your search.":"No captions in this view.";
   const events=captionItems.filter(i=>i.decision).sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))).slice(0,5);
@@ -1096,7 +1100,27 @@ function mountCaptionStaging(item,article){
     }).catch(()=>{initialStatus.textContent="Could not load the photo picker. Select Refresh to try again.";});
 }
 
+function captionDeleteControl(item){
+  const controls=document.createElement("div");
+  const button=document.createElement("button");button.className="caption-delete";button.type="button";button.textContent="Delete caption";
+  button.setAttribute("aria-label","Delete caption from "+dateLabel(item.created_at));
+  const status=document.createElement("p");status.className="caption-delete-status";status.setAttribute("role","status");
+  button.onclick=async()=>{
+    if(!confirm("Delete this caption? It will be removed from the caption and post libraries, and its unpublished staged items will be withdrawn. Past sharing history will be retained."))return;
+    button.disabled=true;status.textContent="Deleting caption…";
+    try{
+      const {res,body}=await api("caption-delete",{method:"POST",body:JSON.stringify({id:item.id,revision:item.revision})});
+      if(res.status===401){show("loginGate");return;}
+      if(!res.ok)throw Error(body.error||"Could not delete this caption.");
+      if(captionId===item.id){location.assign(captionUrl(null));return;}
+      await loadCaptionReview();
+    }catch(error){status.textContent=error.message;button.disabled=false;}
+  };
+  controls.append(button,status);return controls;
+}
+
 function renderCaptionDetail(item){const detailBox=desk("deskDetails");
+      detailBox.append(captionDeleteControl(item));
       if(item.decision==="request_changes")detailBox.append(reworkNotice(item));
       const article=document.createElement("article");
       article.className="review-grid";
