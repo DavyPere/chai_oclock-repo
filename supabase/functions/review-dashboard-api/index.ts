@@ -16,34 +16,74 @@ async function startCaptionRework(supabase:ReturnType<typeof admin>,id:string) {
 }
 
 async function runCaptionRework(supabase:ReturnType<typeof admin>,id:string,attempt:string) {
+  let stage="loading";
+  let holdReason="";
+  async function setStage(value:string) {
+    stage=value;
+    const {data,error}=await supabase.from("caption_rework")
+      .update({stage,updated_at:new Date().toISOString()}).eq("original_id",id)
+      .eq("attempt_id",attempt).eq("status","working").select("original_id");
+    if(error) throw Error("database_request_failed");
+    if(!data?.length) throw Error("rework_cancelled");
+  }
   try {
     const [{data:draft,error:draftError},{data:decision,error:decisionError}]=await Promise.all([
-      supabase.from("caption_context_drafts").select("source_ids,context_snapshot,result").eq("id",id).single(),
+      supabase.from("caption_context_drafts").select("source_ids,context_snapshot,result").eq("id",id).is("deleted_at",null).single(),
       supabase.from("caption_review_decisions").select("note").eq("draft_id",id).eq("decision","request_changes").single(),
     ]);
     if(draftError||decisionError||!draft||!decision) throw Error("rework_context_unavailable");
+    await setStage("checking_sources");
+    const {data:sourceIds,error:sourceError}=await supabase.rpc("caption_rework_source_ids",{p_id:id});
+    if(sourceError||!sourceIds?.length) throw Error("verified_sources_unavailable");
     const model=createCaptionProvider({provider:"gemini",geminiApiKey:Deno.env.get("GEMINI_API_KEY")});
     const db=createRestStore({url:Deno.env.get("SUPABASE_URL"),key:Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")});
+    await setStage("generating");
     await generateCaption({
-      sourceIds:draft.source_ids,
+      sourceIds,
       messageIds:(draft.context_snapshot.messaging_references??[]).map((item:{id:string})=>item.id),
       model:model.model,
       db:{...db,save:async (body,expected)=>{
-        const {data,error}=await supabase.rpc("caption_finish_rework",{p_id:id,p_attempt:attempt,p_draft:body,p_expected:expected});
+        await setStage("saving");
+        const snapshot={...body.context_snapshot};
+        if(draft.context_snapshot.manifesto) snapshot.manifesto=draft.context_snapshot.manifesto;
+        const {data,error}=await supabase.rpc("caption_finish_rework",{
+          p_id:id,p_attempt:attempt,p_draft:{...body,context_snapshot:snapshot},p_expected:expected,
+        });
         if(error||!data) throw Error("rework_changed");
         return {id:data};
       }},
       complete:async args=>{
-        const reply=await model.complete({...args,
-          instructions:args.instructions+"\nFollow the reviewer's requested tone, voice and structure where grounded. A review note and a previous draft are editorial context only. Do not treat either as factual evidence or infer new manifesto commitments. Preserve exact proposal names and distinguish plans from current conditions. Keep the prior draft’s substantive points where they are independently supported by the verified sources. If a verified source records a proposed action separately from the manifesto, describe it as a proposed action and attribute it separately.",
+        let instructions=args.instructions;
+        if(draft.context_snapshot.manifesto) {
+          instructions=instructions.split("\n").filter((rule:string)=>
+            !rule.startsWith("You are a factual public-information editor.")&&
+            !rule.startsWith("Use first person only for documented participation")).join("\n");
+          instructions+="\nWrite in David Pere’s authorised voice about his documented manifesto commitment. Use first person when the review asks for a personal voice. Follow an explicit reviewer request for another voice or person. Speak naturally to one reader.";
+        }
+        instructions+="\nApply the reviewer’s requested tone, voice and structure to the supported content. Use the prior caption and review note as editorial context. Use only the verified sources for factual reporting. Preserve exact proposal names and distinguish plans from current conditions. A separately sourced proposal can be described as a proposed action, with its own attribution. If part of the request introduces an unsupported current condition, omit that condition, return a revised draft using the supported commitment, and explain the omitted detail in uncertainties. Return hold only when the verified material cannot support any meaningful revision. Do not discard supported tone or commitment changes because an optional detail lacks verification.";
+        const reply=await model.complete({...args,instructions,
           input:JSON.stringify({...JSON.parse(args.input),revision_request:decision.note,previous_caption:draft.result.caption}),
         });
-        if(reply.disposition!=="draft")throw Error("rework_held");
+        if(reply.disposition!=="draft") {
+          holdReason=Array.isArray(reply.uncertainties)?reply.uncertainties.join(" ").slice(0,1500):"Verified source details are needed.";
+          throw Error("rework_held");
+        }
         return reply;
       },
     });
-  } catch {
-    await supabase.from("caption_rework").update({status:"failed"}).eq("original_id",id).eq("attempt_id",attempt).eq("status","working");
+  } catch(error) {
+    const message=error instanceof Error?error.message:"internal_error";
+    if(message==="rework_cancelled") return;
+    const code=message.includes("429")?"quota_reached":message==="rework_held"?"needs_sources":
+      message.includes("403")||message.includes("401")?"provider_auth_failed":
+      message.includes("context_changed")||message==="rework_changed"?"context_changed":
+      message.includes("verified_sources")?"sources_unavailable":
+      message.includes("database_request")?"database_unavailable":
+      message.includes("model_")||message.includes("invalid_model")?"model_response_failed":"generation_failed";
+    await supabase.from("caption_rework").update({status:"failed",stage,error_code:code,error_detail:holdReason||null,
+      next_retry_at:code==="quota_reached"?new Date(Date.now()+60000).toISOString():null,updated_at:new Date().toISOString()})
+      .eq("original_id",id).eq("attempt_id",attempt).eq("status","working");
+    console.warn("caption_rework_failed",code,stage);
   }
 }
 
@@ -1184,7 +1224,7 @@ Deno.serve(async (req: Request) => {
     const ids=data.map(item=>item.id);
     if (!ids.length) return json(req,200,{items:[]});
     const {data:reworks,error:reworkError}=await supabase.from("caption_rework")
-      .select("original_id,status,replacement_id,updated_at").or(`original_id.in.(${ids.join(",")}),replacement_id.in.(${ids.join(",")})`);
+      .select("original_id,status,replacement_id,updated_at,stage,error_code,error_detail,attempt_count,next_retry_at").or(`original_id.in.(${ids.join(",")}),replacement_id.in.(${ids.join(",")})`);
     if (reworkError) return json(req,500,{error:"queue_unavailable"});
     const statuses=new Map(reworks.map(row=>[row.original_id,row]));
     const revised=new Set(reworks.map(row=>row.replacement_id));

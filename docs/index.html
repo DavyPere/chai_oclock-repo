@@ -880,7 +880,7 @@ function renderDesk(){
   if(captionId){
     desk("captionBack").href=captionUrl(null);
     const item=captionItems.find(row=>row.id===captionId);
-    const signature=JSON.stringify([item??null,item?.rework?.status==="working" && Date.now()-Date.parse(item.rework.updated_at)>=180000]);
+    const signature=JSON.stringify([item??null,item?.rework?.status==="working" && Date.now()-Date.parse(item.rework.updated_at)>=180000,!!item?.rework?.next_retry_at && Date.parse(item.rework.next_retry_at)<=Date.now()]);
     if(renderedCaption===signature) return;
     renderedCaption=signature;
     desk("deskDetails").replaceChildren();
@@ -924,8 +924,13 @@ async function loadCaptionReview(){
     captionItems=items;renderDesk();
     if(reviewAlertsEnabled)void notifyPending();
     const openDraft=captionId && items.find(item=>item.id===captionId);
+    if(openDraft?.rework?.status==="ready" && sessionStorage.getItem("chai_rework_pending")===openDraft.id) {
+      sessionStorage.removeItem("chai_rework_pending");
+      location.assign(captionUrl(openDraft.rework.replacement_id));return;
+    }
+    const quotaWaiting=openDraft?.rework?.next_retry_at && Date.parse(openDraft.rework.next_retry_at)>Date.now();
     const waiting=openDraft?.decision==="request_changes" && !openDraft.rework;
-    if(waiting || items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
+    if(waiting || quotaWaiting || items.some(item=>item.rework?.status==="working"))reworkPoll=setTimeout(loadCaptionReview,6000);
     else if(reviewAlertsEnabled)reworkPoll=setTimeout(loadCaptionReview,30000);
   }catch{desk(captionId?"deskDetails":"deskRows").textContent="Could not load captions. Select Refresh to retry.";renderedCaption=undefined;if(reviewAlertsEnabled)reworkPoll=setTimeout(loadCaptionReview,30000);}
 }
@@ -975,48 +980,81 @@ function reworkNotice(item) {
   const notice=document.createElement("section");
   notice.className="caption-rework-notice";
   notice.setAttribute("role","status");
-  const expired=item.rework?.status==="working" && Date.now()-Date.parse(item.rework.updated_at)>=180000;
-  const state=expired?"failed":item.rework?.status;
+  const rework=item.rework;
+  const expired=rework?.status==="working" && Date.now()-Date.parse(rework.updated_at)>=180000;
+  const state=expired?"failed":rework?.status;
+  const code=rework?.error_code;
+  const needsSources=state==="failed" && ["needs_sources","sources_unavailable"].includes(code);
+  const stageLabels={loading:"Loading your request…",checking_sources:"Checking source details…",generating:"Writing your revised caption…",saving:"Saving the revised caption…"};
   const title=document.createElement("strong");
-  title.textContent={working:"Reworking caption…",ready:"Revised caption ready",failed:"Caption rework failed"}[state]||"Waiting for rework";
+  title.textContent=state==="working"?(stageLabels[rework.stage]||"Reworking caption…"):
+    state==="ready"?"Revised caption ready":needsSources?"More source details needed":
+    code==="quota_reached"?"Waiting for Gemini’s free-tier limit":state==="failed"?"Caption rework needs attention":"Waiting for rework";
   notice.append(title);
-  if(state==="working"){
+  if(state==="working") {
     const spinner=document.createElement("span");
     spinner.className="rework-spinner";
     spinner.setAttribute("aria-hidden","true");
     title.prepend(spinner);
   }
-  if(state==="ready"){
+  if(state==="ready") {
     const link=document.createElement("a");
     link.className="caption-related-link";
     link.textContent="Open revised caption";
-    link.href=captionUrl(item.rework.replacement_id);
+    link.href=captionUrl(rework.replacement_id);
     notice.append(link);
-  }else{
-    const detail=document.createElement("p");
-    detail.textContent=state==="working"?"This page checks for updates every 6 seconds.":state==="failed"?"Your original request is saved. You can retry it here.":"Your request is saved. Start rework to generate a revised draft.";
-    notice.append(detail);
-    if(state!=="working"){
-      const action=document.createElement("button");
-      action.type="button";
-      action.textContent=state==="failed"?"Retry rework":"Start rework";
-      const feedback=document.createElement("p");
-      notice.append(action,feedback);
-      action.onclick=async ()=>{
-        action.disabled=true;
-        feedback.textContent="Starting rework…";
-        try{
-          const {res}=await api("caption-rework-start",{method:"POST",body:JSON.stringify({id:item.id})});
-          if(res.status===401){show("loginGate");return;}
-          if(!res.ok)throw Error();
-          await loadCaptionReview();
-        }catch{feedback.textContent="Could not start rework. Try again.";}
-        finally{action.disabled=false;}
-      };
+    const replacement=captionItems.find(draft=>draft.id===rework.replacement_id);
+    if(replacement?.result.caption) {
+      const preview=document.createElement("p");preview.className="caption";
+      preview.textContent=replacement.result.caption;notice.append(preview);
     }
+    return notice;
+  }
+  const errors={
+    needs_sources:"The requested change needs source information. Your request is saved.",
+    sources_unavailable:"A source is missing or has been revoked. Update its verification before retrying.",
+    quota_reached:"Gemini’s free-tier limit was reached. Your request is saved. Retry after the time below.",
+    provider_auth_failed:"Gemini could not authenticate. An operator needs to check the provider configuration.",
+    context_changed:"The source information changed during generation. Refresh and retry using the latest details.",
+    database_unavailable:"The revised caption could not be saved. Your request is saved and can be retried.",
+    model_response_failed:"Gemini returned an incomplete or invalid response. Retry to request a fresh response.",
+    generation_failed:"Generation could not finish. Your request is saved and can be retried.",
+  };
+  const detail=document.createElement("p");
+  detail.textContent=state==="working"?"Writing usually takes less than a minute. This page checks every 6 seconds.":
+    expired?"This attempt stopped updating. Retry to restart it.":state==="failed"?(errors[code]||errors.generation_failed):
+    "Your request is saved. Start rework to generate a revised draft.";
+  notice.append(detail);
+  if(needsSources && rework.error_detail) {
+    const reason=document.createElement("p");reason.textContent=rework.error_detail;notice.append(reason);
+  }
+  if(needsSources) {
+    const sources=document.createElement("a");sources.className="caption-related-link";
+    sources.href="./field-reports.html";sources.textContent="Add supporting source details";notice.append(sources);
+  }
+  if(state!=="working") {
+    const action=document.createElement("button");action.type="button";
+    action.textContent=state==="failed"?"Retry rework":"Start rework";
+    const waitingForQuota=rework?.next_retry_at && Date.parse(rework.next_retry_at)>Date.now();
+    action.disabled=!!waitingForQuota;
+    const feedback=document.createElement("p");feedback.setAttribute("role","status");
+    if(waitingForQuota) feedback.textContent="Retry available at "+new Date(rework.next_retry_at).toLocaleTimeString();
+    notice.append(action,feedback);
+    action.onclick=async ()=>{
+      action.disabled=true;feedback.textContent="Starting rework…";
+      try {
+        const {res}=await api("caption-rework-start",{method:"POST",body:JSON.stringify({id:item.id})});
+        if(res.status===401){show("loginGate");return;}
+        if(!res.ok)throw Error();
+        sessionStorage.setItem("chai_rework_pending",item.id);
+        await loadCaptionReview();
+      } catch {feedback.textContent="Could not start rework. Refresh to check its status before retrying.";}
+      finally {action.disabled=false;}
+    };
   }
   return notice;
 }
+
 function mountCaptionStaging(item,article){
   const panel=document.createElement("section");
   panel.className="panel caption-staging";
@@ -1199,6 +1237,7 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
           if(reply.res.status===401){show("loginGate");return;}
           if(reply.res.status===409){feedback.textContent="The record changed. Refresh to see the current review.";return;}
           if(!reply.res.ok) throw Error();
+          if(decision==="request_changes")sessionStorage.setItem("chai_rework_pending",item.id);
           await loadCaptionReview();
         } catch {feedback.textContent="Could not confirm the decision. Refresh before trying again.";}
         finally {savingSpinner.remove();}
