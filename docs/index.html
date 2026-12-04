@@ -985,7 +985,7 @@ function reworkNotice(item) {
   const state=expired?"failed":rework?.status;
   const code=rework?.error_code;
   const needsSources=state==="failed" && ["needs_sources","sources_unavailable"].includes(code);
-  const stageLabels={loading:"Loading your request…",checking_sources:"Checking source details…",generating:"Writing your revised caption…",saving:"Saving the revised caption…"};
+  const stageLabels={loading:"Loading your request…",checking_sources:"Checking source details…",generating:"Writing your revised caption…",retrying_provider:"Gemini is busy. Retrying your request…",checking_revision:"Checking the revised caption against sources…",saving:"Saving the revised caption…"};
   const title=document.createElement("strong");
   title.textContent=state==="working"?(stageLabels[rework.stage]||"Reworking caption…"):
     state==="ready"?"Revised caption ready":needsSources?"More source details needed":
@@ -1017,11 +1017,12 @@ function reworkNotice(item) {
     provider_auth_failed:"Gemini could not authenticate. An operator needs to check the provider configuration.",
     context_changed:"The source information changed during generation. Refresh and retry using the latest details.",
     database_unavailable:"The revised caption could not be saved. Your request is saved and can be retried.",
+    provider_busy:"Gemini is temporarily unavailable. Your saved request can be retried shortly.",
     model_response_failed:"Gemini returned an incomplete or invalid response. Retry to request a fresh response.",
     generation_failed:"Generation could not finish. Your request is saved and can be retried.",
   };
   const detail=document.createElement("p");
-  detail.textContent=state==="working"?"Writing usually takes less than a minute. This page checks every 6 seconds.":
+  detail.textContent=state==="working"?"Writing and source checking can take about a minute. This page checks every 6 seconds.":
     expired?"This attempt stopped updating. Retry to restart it.":state==="failed"?(errors[code]||errors.generation_failed):
     "Your request is saved. Start rework to generate a revised draft.";
   notice.append(detail);
