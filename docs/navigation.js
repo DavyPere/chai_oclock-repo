@@ -1,39 +1,58 @@
 (() => {
   const navigation = document.querySelector('.workspace-navigation');
   if (!navigation) return;
-  const back = navigation.querySelector('[data-workspace-back]');
-
-  function updateBackLink() {
-    const params = new URLSearchParams(location.search);
-    const isIndex = location.pathname.endsWith('/') || location.pathname.endsWith('/index.html');
-    let href = './?view=captions';
-    let label = 'Back to captions';
-    if (location.pathname.endsWith('/posts.html') && (params.has('post') || params.has('draft'))) {
-      href = './posts.html';
-      label = 'Back to posts';
-    } else if (isIndex && params.get('view') === 'captions') {
-      if (params.has('caption')) {
-        const library = new URLSearchParams({view: 'captions'});
-        if (params.has('q')) library.set('q', params.get('q'));
-        href = './?' + library + location.hash;
-        label = 'Back to caption library';
-      } else if (location.hash && location.hash !== '#all') {
-        href = './?view=captions';
-        label = 'Back to overview';
-      } else {
-        href = './';
-        label = 'Back to home';
-      }
-    }
-    back.href = href;
-    back.replaceChildren();
-    const arrow = document.createElement('span');
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '←';
-    back.append(arrow, document.createTextNode(label));
+  const params = new URLSearchParams(location.search);
+  const path = location.pathname;
+  const isIndex = path.endsWith('/') || path.endsWith('/index.html');
+  const section = params.get('section') || 'today';
+  let active = 'library';
+  if (path.endsWith('/workspace.html')) active = section === 'create' ? 'create' : 'today';
+  if (path.endsWith('/messaging-bank.html') || path.endsWith('/ideas.html') || path.endsWith('/field-reports.html')) active = 'create';
+  if (params.get('view') === 'settings') active = 'settings';
+  if (path.endsWith('/posts.html') && params.get('view') === 'sharing') active = 'sharing';
+  if (params.has('queue')) active = 'advanced';
+  document.body.classList.add('unified-workspace');
+  navigation.className = 'workspace-navigation workspace-shell';
+  navigation.setAttribute('aria-label', 'Chai O’Clock workspace');
+  navigation.innerHTML = '<a class="workspace-brand" href="./workspace.html" aria-label="Chai O’Clock Today"><span class="chai-logo"><img src="./assets/chai-oclock-media.webp" alt="Chai O’Clock Media"></span></a><div class="workspace-main-links"></div><button class="workspace-logout" type="button">Log out</button>';
+  const items = [
+    ['today','Today','./workspace.html'],
+    ['create','Create','./workspace.html?section=create'],
+    ['library','Content library','./?view=captions'],
+    ['sharing','Sharing history','./posts.html?view=sharing'],
+    ['settings','Settings','./?view=settings'],
+  ];
+  const links = navigation.querySelector('.workspace-main-links');
+  for (const [key,label,href] of items) {
+    const link = document.createElement('a');
+    link.href = href; link.textContent = label;
+    if (key === active) link.setAttribute('aria-current','page');
+    links.append(link);
   }
-
-  updateBackLink();
-  addEventListener('hashchange', updateBackLink);
-  addEventListener('pageshow', updateBackLink);
+  const logout = navigation.querySelector('button');
+  logout.hidden = !localStorage.getItem('chai_oclock_review_session_v3');
+  logout.onclick = () => {
+    localStorage.removeItem('chai_oclock_review_session_v3');
+    location.assign('./');
+  };
+  const local = document.createElement('nav');
+  local.className = 'workspace-context';
+  local.setAttribute('aria-label','Current section');
+  let tabs = [];
+  if (active === 'library') tabs = [['Captions','./?view=captions'],['Caption and photo pairs','./posts.html']];
+  if (active === 'create') tabs = [['Choose a starting point','./workspace.html?section=create'],['Manifesto captions','./messaging-bank.html'],['Caption ideas','./ideas.html'],['Field reports','./field-reports.html']];
+  for (const [label,href] of tabs) {
+    const link = document.createElement('a');link.href=href;link.textContent=label;
+    const target = new URL(href,location.href);
+    if (target.pathname === path && target.search === location.search) link.setAttribute('aria-current','page');
+    local.append(link);
+  }
+  if (tabs.length) navigation.after(local);
+  if (active !== 'today') {
+    const back = document.createElement('a');
+    back.className = 'workspace-back';
+    back.href = params.has('caption') ? './?view=captions' : active === 'create' && !path.endsWith('/workspace.html') ? './workspace.html?section=create' : './workspace.html';
+    back.textContent = params.has('caption') ? 'Back to content library' : active === 'create' && !path.endsWith('/workspace.html') ? 'Back to Create' : 'Back to Today';
+    navigation.after(back);
+  }
 })();

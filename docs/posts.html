@@ -8,10 +8,10 @@
   <title>Posts · Chai O’Clock Media</title>
   <link rel="stylesheet" href="./assets/posts.css">
   <link rel="apple-touch-icon" href="./assets/chai-app-192.png">
-  <script src="./posts.js" defer></script>
-  <link rel="stylesheet" href="./assets/navigation.css">
+  <script src="./posts.js?v=20261204-workspace" type="module"></script>
+  <link rel="stylesheet" href="./assets/navigation.css?v=20261204-workspace">
   <link rel="stylesheet" href="./assets/brand.css?v=20261204-manifesto">
-  <script src="./navigation.js" defer></script>
+  <script src="./navigation.js?v=20261204-workspace" defer></script>
 </head>
 <body>
 <nav class="workspace-navigation" aria-label="Page navigation"><a data-workspace-back href="./?view=captions"><span aria-hidden="true">←</span> Back to captions</a><a href="./ideas.html">Caption ideas</a></nav>
@@ -22,8 +22,8 @@
   <main>
     <section id="access" hidden><h1>Reviewer access</h1><p>Open Caption Studio in this browser to authorise reviewer access, then return here.</p><a class="button primary" href="./?view=captions">Open Caption Studio</a></section>
     <section id="workspace" hidden>
-      <div class="page-heading"><div><p class="eyebrow">WhatsApp workspace</p><h1>Posts</h1><p>Review the photo and caption together. Keep the history with the post.</p></div><button id="new-post" class="primary">Pair a caption and photo</button></div>
-      <section id="daily" class="panel" aria-label="Daily preparation"></section>
+      <div class="page-heading"><div><p class="eyebrow">WhatsApp workspace</p><h1>Caption and photo pairs</h1><p>Review the photo and caption together. Keep the history with the post.</p></div><button id="new-post" class="primary">Pair a caption and photo</button></div>
+      <section id="daily" class="panel" aria-label="Daily preparation" hidden></section>
       <section id="composer" class="panel" hidden></section>
       <section id="detail" hidden></section>
       <section id="library">

@@ -138,7 +138,7 @@ function renderManifestoResults() {
       actions.append(review);
       if (draft.result.disposition === 'draft' && !['reject', 'request_changes'].includes(draft.decision)) {
         const photo = document.createElement('a');
-        photo.href = './posts.html?draft=' + id;
+        photo.href = './?view=captions&caption=' + id + '&attach=1#caption-photo-review';
         photo.textContent = 'Attach picture';
         actions.append(photo);
       }

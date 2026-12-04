@@ -17,7 +17,10 @@ export async function handlePostReview(req: Request, action: string, db: any, se
     if (dailyError) throw dailyError;
     const selectedId = url.searchParams.get('id');
     if (selectedId && !uuid.test(selectedId)) return reply(400,{error:'invalid_post'});
+    const selectedDraft = url.searchParams.get('draft_id');
+    if (selectedDraft && !uuid.test(selectedDraft)) return reply(400,{error:'invalid_draft'});
     const postQuery = db.from('caption_post_library').select('*').order('post_number', {ascending:false});
+    if (selectedDraft) postQuery.eq('draft_id',selectedDraft);
     const [posts, groups, requests] = await Promise.all([
       selectedId ? postQuery.eq('id',selectedId) : postQuery.range(offset, offset+49),
       db.from('caption_whatsapp_groups').select('id,name').order('name').limit(1000),

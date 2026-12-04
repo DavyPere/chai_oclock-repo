@@ -1,10 +1,12 @@
+async function initialisePostWorkspace(root, {draftId = null, embedded = false} = {}) {
 const API = 'https://jrdtelveihwusdtpgnks.supabase.co/functions/v1/review-dashboard-api';
 const SESSION_KEY = 'chai_oclock_review_session_v3';
-const byId = id => document.getElementById(id);
+const byId = id => root.querySelector('#' + id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const formatTime = value => new Intl.DateTimeFormat('en-KE', {dateStyle:'medium', timeStyle:'short', timeZone:'Africa/Nairobi'}).format(new Date(value));
 const kenyaDate = () => new Intl.DateTimeFormat('en-CA', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Africa/Nairobi'}).format(new Date());
-let posts = [], groups = [], dailyRequests = [], filter = 'review', offset = 0;
+const sharingView = !embedded && new URLSearchParams(location.search).get('view') === 'sharing';
+let posts = [], groups = [], dailyRequests = [], filter = sharingView ? 'all' : 'review', offset = 0;
 let selectedId = new URLSearchParams(location.search).get('post');
 let composerObjectUrl;
 
@@ -41,19 +43,31 @@ async function withProgress(button, status, message, operation) {
 }
 
 async function loadLibrary(append = false) {
-  const data = await request('post-library', undefined, {offset:String(append ? offset : 0)});
+  const data = await request('post-library', undefined, {offset:String(append ? offset : 0), ...(draftId ? {draft_id:draftId} : {})});
   posts = append ? [...posts,...data.items] : data.items;
   offset = append ? offset + data.items.length : data.items.length;
   groups = data.groups;
   dailyRequests = data.requests;
   byId('more').hidden = !data.has_more;
   if (selectedId && !posts.some(post => post.id === selectedId)) {
-    const selected = await request('post-library', undefined, {id:selectedId});
+    const selected = await request('post-library', undefined, {id:selectedId, ...(draftId ? {draft_id:draftId} : {})});
     posts.push(...selected.items);
   }
-  renderDaily();
+  if (embedded) {
+    selectedId = posts.some(post => post.id === selectedId) ? selectedId : posts[0]?.id;
+    const selector = byId('pair-selector');
+    selector.hidden = !posts.length;
+    selector.querySelector('select').innerHTML = posts.map(post => '<option value="'+post.id+'">'+escapeHtml(post.post_code+' · '+(post.status==='review'?'Photo review needed':post.status))+'</option>').join('');
+    selector.querySelector('select').value = selectedId || '';
+    selector.querySelector('select').onchange = async event => {
+      selectedId = event.target.value;
+      renderLibrary();
+      try { await renderDetail(); } catch (error) { byId('feedback').textContent = error.message; }
+    };
+  } else renderDaily();
   renderLibrary();
   if (selectedId) await renderDetail();
+  else if (embedded) byId('feedback').textContent='Attach a photo to prepare this caption for final post approval.';
 }
 
 function renderDaily() {
@@ -77,15 +91,16 @@ function renderDaily() {
 
 function renderLibrary() {
   const term = byId('search').value.trim().toLowerCase();
-  const matches = posts.filter(post => (filter==='all' || post.status===filter) &&
+  const matches = posts.filter(post => (!sharingView || post.share_count>0) && (filter==='all' || post.status===filter) &&
     [post.post_code,post.caption_text].some(value=>value.toLowerCase().includes(term)));
-  byId('post-grid').innerHTML = matches.map(post => '<a class="post-card" href="?post='+post.id+'">'+
+  if (sharingView) matches.sort((a,b) => Date.parse(b.last_shared_at)-Date.parse(a.last_shared_at));
+  byId('post-grid').innerHTML = matches.map(post => '<a class="post-card" href="./?view=captions&amp;caption='+post.draft_id+'&amp;post='+post.id+'">'+
     (post.image_url ? '<img src="'+escapeHtml(post.image_url)+'" alt="Photo paired with '+escapeHtml(post.post_code)+'" loading="lazy">' : '<p class="warning">Photo unavailable</p>')+
     '<div class="card-body"><div class="card-top"><span class="post-code">'+escapeHtml(post.post_code)+'</span><span class="badge '+post.status+'">'+escapeHtml(post.status==='review'?'To review':post.status)+'</span></div>'+
     (!post.evidence_current ? '<span class="warning">Evidence changed · New review needed</span>' : '')+
     '<p>'+escapeHtml(post.caption_text)+'</p><span class="counts">'+post.share_count+' confirmed group posts · '+post.group_count+' distinct groups</span><span class="open-label">Open post</span></div></a>').join('');
-  byId('library-status').textContent = matches.length ? matches.length+' posts shown' : 'No posts in this view. Pair a caption and photo to start.';
-  byId('library').hidden = Boolean(selectedId);
+  byId('library-status').textContent = matches.length ? matches.length+' posts shown' : (sharingView ? 'No confirmed shares among the loaded posts. Load older posts below when available.' : 'No posts in this view. Pair a caption and photo to start.');
+  byId('library').hidden = embedded || Boolean(selectedId);
   byId('detail').hidden = !selectedId;
 }
 
@@ -102,7 +117,7 @@ async function openComposer() {
     if (page.items.length<100) break;
     draftOffset+=page.items.length;
   }
-  captions = captions.filter(item => item.result.disposition==='draft' && item.approval_available &&
+  captions = captions.filter(item => (!draftId || item.id === draftId) && item.result.disposition==='draft' && item.approval_available &&
     (!item.decision || item.decision==='approve') && !item.sources.some(source=>/^Synthetic /i.test(source.source_ref)||source.verified_by?.startsWith('fixture-')));
   if (!captions.length) {
     byId('composer').innerHTML = '<h2>No eligible captions yet</h2><p>A draft needs current verified sources before it can be paired for review.</p><a href="./?view=captions">Open caption review</a>';
@@ -116,9 +131,10 @@ async function openComposer() {
   let assetId, localPhoto;
   function updateCaption() { caption.textContent = captions.find(item=>item.id===form.elements.draft.value).result.caption; }
   form.elements.draft.onchange = updateCaption;
-  const requestedDraft = new URLSearchParams(location.search).get('draft');
+  const requestedDraft = draftId || new URLSearchParams(location.search).get('draft');
   if (captions.some(item=>item.id===requestedDraft)) form.elements.draft.value=requestedDraft;
   updateCaption();
+  if (embedded) form.elements.draft.closest('label').hidden = true;
   for (const button of form.querySelectorAll('[data-asset]')) button.onclick = () => {
     if (composerObjectUrl) URL.revokeObjectURL(composerObjectUrl);
     assetId=button.dataset.asset; localPhoto=null; form.elements.photo.value='';
@@ -148,7 +164,12 @@ async function openComposer() {
       try {
         if (!assetId) {const upload=new FormData();upload.set('file',uploadFile);assetId=(await request('post-upload',upload)).asset_id;}
         const created=await request('post-create',{draft_id:draft.id,revision:draft.revision,asset_id:assetId,cleared:true});
-        location.href='?post='+encodeURIComponent(created.id);
+        if (embedded) {
+          selectedId = created.id;
+          byId('composer').hidden = true;
+          await loadLibrary();
+          byId('detail').scrollIntoView({behavior:'smooth',block:'start'});
+        } else location.href='./?view=captions&caption='+encodeURIComponent(draft.id)+'&post='+encodeURIComponent(created.id);
       } finally { controls.forEach(control=>control.disabled=false); }
     });
   };
@@ -157,9 +178,10 @@ async function openComposer() {
 async function renderDetail() {
   const post=posts.find(item=>item.id===selectedId);
   if (!post) {byId('detail').textContent='This post is unavailable.';return;}
-  byId('detail').innerHTML = '<div class="detail-top"><a href="./posts.html">Back to posts</a><span class="post-code">'+escapeHtml(post.post_code)+'</span></div><article class="panel"><div class="card-top"><h2>'+escapeHtml(post.post_code)+'</h2><span class="badge '+post.status+'">'+escapeHtml(post.status==='review'?'To review':post.status)+'</span></div>'+
+  byId('detail').innerHTML = '<div class="detail-top"><a href="./posts.html">All caption and photo pairs</a><span class="post-code">'+escapeHtml(post.post_code)+'</span></div><article class="panel"><div class="card-top"><h2>'+escapeHtml(post.post_code)+'</h2><span class="badge '+post.status+'">'+escapeHtml(post.status==='review'?'To review':post.status)+'</span></div>'+
     (!post.evidence_current?'<p class="warning">The caption’s evidence or review status changed. Create a new pair from a current draft before staging.</p>':'')+
     '<div class="post-preview">'+(post.image_url?'<img src="'+escapeHtml(post.image_url)+'" alt="Photo paired with '+escapeHtml(post.post_code)+'">':'<p class="warning">Photo unavailable. Refresh to retry.</p>')+'<div><p class="full-caption">'+escapeHtml(post.caption_text)+'</p><p class="muted">This ID identifies this exact caption revision and photograph.</p><a href="./?view=captions&caption='+post.draft_id+'">Open caption evidence and change requests</a></div></div><div id="post-actions"></div></article><section class="panel"><h2>Sharing history</h2><p>'+post.share_count+' confirmed group posts · '+post.group_count+' distinct groups'+(post.last_shared_at?' · Last shared '+escapeHtml(formatTime(post.last_shared_at)):'')+'</p><p>This photo appears in '+post.photo_share_count+' confirmed group posts across all its caption pairs.</p><p class="muted">Counts come from your confirmed entries. Audience views and analytics are awaiting connection.</p><div id="share-history">Loading history…</div></section>';
+  if (embedded) byId('detail').querySelector('.post-preview a').remove();
   if (post.status==='review') mountDecision(post);
   if (post.status==='approved') mountSharing(post);
   if (post.status==='rejected') byId('post-actions').innerHTML='<p class="warning">This pair was rejected. Select a different photo or a revised caption to create a new post.</p>';
@@ -268,9 +290,39 @@ for (const button of byId('filters').querySelectorAll('button')) button.onclick=
 async function start() {
   if (!localStorage.getItem(SESSION_KEY)) {byId('access').hidden=false;return;}
   byId('workspace').hidden=false;
+  if (sharingView) {
+    document.title='Sharing history · Chai O’Clock Media';
+    root.querySelector('h1').textContent='Sharing history';
+    root.querySelector('.page-heading p:last-child').textContent='Confirmed WhatsApp group shares for each caption and photograph.';
+    byId('new-post').hidden=true;
+    byId('filters').hidden=true;
+  }
   try {
+    if (!embedded && new URLSearchParams(location.search).has('draft')) {
+      location.replace('./?view=captions&caption='+encodeURIComponent(new URLSearchParams(location.search).get('draft'))+'&attach=1#caption-photo-review');
+      return;
+    }
     await loadLibrary();
-    if (new URLSearchParams(location.search).has('draft')) await openComposer();
+    if (embedded && new URLSearchParams(location.search).get('attach') === '1') await openComposer();
+    if (!embedded && selectedId) {
+      const post = posts.find(item => item.id === selectedId);
+      if (post) location.replace('./?view=captions&caption='+encodeURIComponent(post.draft_id)+'&post='+encodeURIComponent(post.id));
+    }
   } catch(error) {byId('feedback').textContent=error.message;}
 }
-void start();
+await start();
+
+}
+
+export async function mountCaptionPostWorkspace(root, draftId) {
+  root.className = "caption-post-workspace";
+  root.innerHTML = `<section id="access" hidden><p>Reviewer access expired. Reconnect from Settings.</p></section>
+    <section id="workspace" hidden><div class="page-heading"><div><h2>Photo and final post approval</h2><p>Pair this exact caption revision with a photo before staging.</p></div><button id="new-post" class="primary">Attach a photo</button></div>
+    <label id="pair-selector" hidden>Saved caption and photo pair<select aria-label="Saved caption and photo pair"></select></label>
+    <section id="composer" class="panel" hidden></section><section id="detail" hidden></section>
+    <section id="library" hidden><div id="filters"></div><input id="search" aria-label="Search pairs"><button id="refresh">Refresh</button><div id="post-grid"></div><p id="library-status"></p><button id="more" hidden>More</button></section></section>
+    <p id="feedback" role="status" aria-live="polite"></p>`;
+  await initialisePostWorkspace(root, {draftId, embedded:true});
+}
+
+if (document.querySelector("body > main #post-grid")) void initialisePostWorkspace(document);

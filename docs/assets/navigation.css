@@ -11,3 +11,62 @@
 .idea-title{overflow-wrap:anywhere}
 .idea-controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .idea-card{margin-top:16px}
+
+/* One navigation system across all editorial pages. */
+.unified-workspace > header,.unified-workspace .desk-side,.unified-workspace .desk-bar,.unified-workspace #captionBack{display:none!important}
+.workspace-shell{position:sticky;top:0;z-index:20;padding:14px 24px;display:flex;gap:22px;align-items:center;box-shadow:0 1px 8px #17171708}
+.workspace-shell .workspace-brand{padding:0;border:0;background:transparent;flex-shrink:0}
+.workspace-shell .chai-logo{width:104px}
+.workspace-main-links{display:flex;gap:5px;flex:1;align-items:center}
+.workspace-shell .workspace-main-links a{border:0;color:#555b63;font-size:15px;white-space:nowrap}
+.workspace-shell .workspace-main-links a[aria-current]{background:#fff0f1;color:#bf0010}
+.workspace-logout{font-size:14px;white-space:nowrap}
+.workspace-context{max-width:1240px;margin:0 auto;display:flex;gap:6px;padding:14px 24px 0;overflow-x:auto}
+.workspace-context a{padding:10px 13px;color:#555b63;text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;font-size:14px}
+.workspace-context a[aria-current]{border-color:#E5030E;color:#171717;font-weight:700}
+.workspace-back{display:block;max-width:1240px;margin:18px auto 0;padding:0 24px;font-size:14px}
+.unified-workspace.caption-workspace #app:not(.hidden){display:block;min-height:0}
+.unified-workspace.caption-workspace main{max-width:1240px;padding:20px 24px 60px}
+.unified-workspace .desk-main{padding:0}
+.unified-workspace .desk-heading{margin:12px 0 24px}
+.unified-workspace .desk-heading h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.03em}
+.caption-status-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:22px}
+.caption-status-tabs a{padding:10px 14px;min-height:44px;background:white;border:1px solid #dfe2e5;border-radius:10px;color:#454b53;text-decoration:none;font-size:14px;display:flex;gap:10px;align-items:center}
+.caption-status-tabs a[aria-current]{background:#171717;color:white;border-color:#171717}
+.caption-post-workspace{margin-top:24px;border-top:1px solid #dfe2e5;padding-top:26px}
+.caption-post-workspace .page-heading{margin-bottom:16px}
+.caption-post-workspace .page-heading p{font-size:15px}
+.caption-post-workspace .post-preview{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.caption-post-workspace .post-preview img{width:100%;max-height:500px;object-fit:contain}
+.caption-post-workspace input,.caption-post-workspace select{max-width:100%}
+.caption-post-workspace .full-caption{font-size:17px}
+.workspace-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:20px 0}
+.workspace-card{display:block;padding:24px;border:1px solid #dfe2e5;background:white;border-radius:16px;color:#171717;text-decoration:none}
+.workspace-card strong{display:block;font-size:34px;line-height:1.2;margin:14px 0 8px}
+.workspace-card h2{font-size:20px;margin:0 0 12px}
+.workspace-card p{margin:0;font-size:15px;color:#5b626b}
+.workspace-card:hover{border-color:#E5030E}
+.workspace-columns{display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:start}
+.workspace-list{padding:0;list-style:none;margin:0}
+.workspace-list li+li{border-top:1px solid #e5e7ea}
+.workspace-list a{display:block;padding:14px 0;text-decoration:none;color:#171717}
+.workspace-list small{display:block;margin-top:7px;color:#656b74;font-size:14px}
+.workspace-status{min-height:24px}
+.workspace-status:empty{display:none}
+.workspace-settings .shortcut-key-panel{margin-top:0}
+.workspace-settings .desk-bar{display:flex!important;gap:12px;align-items:center}
+.workspace-settings .desk-bar:before{content:'Device notifications';font-weight:650}
+@media(max-width:760px){
+ .workspace-shell{position:static;padding:12px 14px;gap:12px;flex-wrap:wrap}
+ .workspace-main-links{order:3;flex-basis:100%;overflow:auto;justify-content:flex-start}
+ .workspace-shell .workspace-logout{margin-left:auto}
+ .workspace-shell .workspace-main-links a{font-size:14px;padding:10px 12px}
+ .workspace-context{padding:8px 14px 0}
+ .workspace-cards{grid-template-columns:1fr}
+ .workspace-columns{grid-template-columns:1fr}
+ .unified-workspace.caption-workspace main{padding:18px 14px 60px}
+ .caption-post-workspace .post-preview{grid-template-columns:1fr}
+ .caption-status-tabs{flex-wrap:nowrap;overflow:auto}
+ .caption-status-tabs a{white-space:nowrap}
+ .workspace-back{padding:0 14px}
+}
