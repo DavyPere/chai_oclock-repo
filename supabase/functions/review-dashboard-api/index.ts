@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { generateCaption, createRestStore } from "../caption-generation-v2/caption-engine.mjs";
 import { createCaptionProvider } from "../caption-generation-v2/ai-providers.mjs";
+import { handlePostReview } from "./post-review.ts";
 
 async function startCaptionRework(supabase:ReturnType<typeof admin>,id:string) {
   const {data:attempt,error}=await supabase.rpc("caption_start_rework",{p_id:id});
@@ -385,7 +386,7 @@ async function messagingBankData(supabase: ReturnType<typeof admin>) {
     supabase
       .from("message_bank_items")
       .select(
-        "id,internal_label,category,pillar_id,exact_text,caption_exact,attribution,claim_type,verification_status,source_url,source_reference,source_notes,template_key,image_guidance,status,wording_locked,language_code,presentation_type,manifesto_pair_key,created_by,reviewed_by,reviewed_at,notes,created_at,updated_at",
+        "id,message_id,internal_label,category,pillar_id,exact_text,caption_exact,attribution,claim_type,verification_status,source_url,source_reference,source_notes,template_key,image_guidance,status,wording_locked,language_code,presentation_type,manifesto_pair_key,eligible_channels,evidence_required,created_by,reviewed_by,reviewed_at,notes,created_at,updated_at",
       )
       .order("updated_at", { ascending: false })
       .limit(200),
@@ -471,6 +472,15 @@ Deno.serve(async (req: Request) => {
     return json(req, 401, { error: "unauthorized" });
   }
 
+  if (action.startsWith("post-")) {
+    try {
+      const result = await handlePostReview(req, action, supabase, session);
+      return json(req, result.status, result.body);
+    } catch {
+      return json(req, 500, { error: "Post review is unavailable. Try again." });
+    }
+  }
+
   if (action === "caption-photo-picker" && req.method === "GET") {
     const draftId=url.searchParams.get("id");
     const {data:draft,error}=await supabase.from("caption_mobile_review").select("decision,approval_available,sources").eq("id",draftId).maybeSingle();
@@ -518,7 +528,11 @@ Deno.serve(async (req: Request) => {
     if(!body||!uuid.test(body.id)||!uuid.test(body.asset_id)||!/^[0-9a-f]{32}$/.test(body.revision)||
        !["morning","evening"].includes(body.edition)||body.cleared!==true)
        return json(req,400,{error:"invalid_stage_request"});
-    const {data,error}=await supabase.rpc("caption_stage_photo",{p_id:body.id,p_revision:body.revision,p_edition:body.edition,p_asset:body.asset_id,p_session:session.id,p_actor:session.actor});
+    const {data:pair,error:pairError}=await supabase.from("caption_posts").select("id")
+      .eq("draft_id",body.id).eq("draft_revision",body.revision).eq("asset_id",body.asset_id).eq("status","approved").maybeSingle();
+    if(pairError) return json(req,500,{error:"post_review_unavailable"});
+    if(!pair) return json(req,409,{error:"paired_review_required",message:"Review and approve the caption and photo together in Posts."});
+    const {data,error}=await supabase.rpc("caption_stage_post",{p_post:pair.id,p_edition:body.edition,p_session:session.id});
     if(error) return json(req,500,{error:"staging_failed"});
     const result=data?.[0];
     return json(req,result?.package_id?200:409,result??{outcome:"staging_failed"});
@@ -908,6 +922,37 @@ Deno.serve(async (req: Request) => {
     } catch (error) {
       return json(req, 500, {
         error: "messaging_bank_load_failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  if (req.method === "POST" && action === "message-bank-hero-draft") {
+    let body: any;
+    try { body = await req.json(); }
+    catch { return json(req, 400, { error: "invalid_json" }); }
+
+    const id = String(body?.message_bank_item_id || "").trim();
+    const channel = String(body?.channel || "FB").toUpperCase();
+    if (!/^[0-9a-fA-F-]{36}$/.test(id) || !["FB","WA","IG"].includes(channel)) {
+      return json(req, 400, {
+        error: "invalid_hero_draft_request",
+        message: "Choose an approved Message Bank item and a valid channel.",
+      });
+    }
+
+    try {
+      const { data, error } = await supabase.rpc("create_message_bank_hero_draft", {
+        p_message_bank_item_id: id,
+        p_channel: channel,
+        p_is_test: false,
+      });
+      if (error) return json(req, 400, { error: "hero_draft_failed", message: error.message });
+      const draft = Array.isArray(data) ? data[0] : data;
+      return json(req, 201, { ok: true, draft, review_url: "https://davypere.github.io/chai_oclock-repo/" });
+    } catch (error) {
+      return json(req, 500, {
+        error: "hero_draft_failed",
         message: error instanceof Error ? error.message : String(error),
       });
     }

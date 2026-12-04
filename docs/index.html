@@ -167,6 +167,7 @@ body.caption-workspace{background:#f1f2ef;color:#182019}
 
   <section id="app" class="hidden">
     <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <a class="small" href="./posts.html">Posts · photo + caption</a>
       <a class="small" id="captionTab" href="?view=captions">Caption Review</a>
       <button id="creativeTab" class="small" style="background:#171717;color:#fff" onclick="switchQueue('creatives')">Creatives <span id="creativeCount"></span></button>
       <button id="correctionTab" class="small" onclick="switchQueue('corrections')">Corrections <span id="correctionCount"></span></button>
@@ -851,7 +852,7 @@ function setupShortcutKey(){
 }
 
 function mountCaptionDesk(){
-  desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><span class=\"chai-logo\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span></a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span><span class=\"chai-logo chai-detail-brand\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span><span>Caption studio</span></span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
+  desk("app").innerHTML="<aside class=\"desk-side\"><a href=\"?view=captions\" class=\"desk-brand\"><span class=\"chai-logo\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span></a><small>Workspace</small><nav id=\"deskNav\" aria-label=\"Caption views\"></nav><small>Tools</small><nav><a href=\"./posts.html\">Posts · photo + caption</a><a href=\"?queue=creatives\">Creative review</a><a href=\"./messaging-bank.html\">Messaging Bank</a><a href=\"./field-reports.html\">Field reports</a></nav></aside><section class=\"desk-main\"><div class=\"desk-bar\"><span><span class=\"chai-logo chai-detail-brand\"><img src=\"./assets/chai-oclock-media.webp\" width=\"600\" height=\"750\" alt=\"Chai O’Clock Media\"></span><span>Caption studio</span></span><button onclick=\"logout()\">Log out</button></div><header class=\"desk-heading\"><h1 id=\"deskTitle\">Overview</h1><button onclick=\"loadCaptionReview()\">↻ &nbsp; Refresh</button></header><div id=\"deskMetrics\"></div><div class=\"desk-columns\"><section class=\"desk-list\"><header><h2>Caption library</h2><input id=\"deskSearch\" type=\"search\" placeholder=\"Search captions\" aria-label=\"Search captions\"></header><div id=\"deskRows\"></div></section><aside class=\"desk-activity\"><h2>Recent decisions</h2><div id=\"deskEvents\"></div></aside></div><div id=\"deskDetails\" aria-live=\"polite\"></div></section>";
   setupReviewAlerts();
   setupShortcutKey();
   desk("deskSearch").value=new URLSearchParams(location.search).get("q")||"";
@@ -1110,6 +1111,9 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         el.textContent=value; panel.append(el); return el;
       }
       section("Generated caption");
+      const pairedReview=line("a","Pair with a photo for post review");
+      pairedReview.href="./posts.html?draft="+encodeURIComponent(item.id);
+      pairedReview.className="caption-related-link";
       line("p",item.result.caption || "Held for clarification").className="lead-copy";
       for (const reason of item.result.uncertainties || []) line("p",reason);
       section("Source & verified corrections","evidence");
@@ -1131,7 +1135,12 @@ function renderCaptionDetail(item){const detailBox=desk("deskDetails");
         line("strong",({approve:"Approved",reject:"Rejected",request_changes:"Changes requested"})[item.decision]+" · "+item.reviewer);
         line("p",new Date(item.decided_at).toLocaleString());
         if(item.note) line("p",item.note);
-        if(item.decision==="approve")mountCaptionStaging(item,article);
+        if(item.decision==="approve") {
+          section("Photo and post approval");
+          const postLink=line("a","Open combined caption and photo review");
+          postLink.href="./posts.html?draft="+encodeURIComponent(item.id);
+          postLink.className="caption-related-link";
+        }
         return;
       }
       if(!item.approval_available) line("p","Approval unavailable. Request a new draft using current evidence.");

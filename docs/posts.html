@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#E5030E">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co blob:; connect-src 'self' https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Posts · Chai O’Clock Media</title>
+  <link rel="stylesheet" href="./assets/posts.css">
+  <link rel="apple-touch-icon" href="./assets/chai-app-192.png">
+  <script src="./posts.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a href="./?view=captions" aria-label="Chai O’Clock caption studio"><img src="./assets/chai-oclock-media.webp" alt="Chai O’Clock Media"></a>
+    <nav aria-label="Workspace"><a href="./?view=captions">Captions</a><a href="./posts.html" aria-current="page">Posts</a></nav>
+  </header>
+  <main>
+    <section id="access" hidden><h1>Reviewer access</h1><p>Open Caption Studio in this browser to authorise reviewer access, then return here.</p><a class="button primary" href="./?view=captions">Open Caption Studio</a></section>
+    <section id="workspace" hidden>
+      <div class="page-heading"><div><p class="eyebrow">WhatsApp workspace</p><h1>Posts</h1><p>Review the photo and caption together. Keep the history with the post.</p></div><button id="new-post" class="primary">Pair a caption and photo</button></div>
+      <section id="daily" class="panel" aria-label="Daily preparation"></section>
+      <section id="composer" class="panel" hidden></section>
+      <section id="detail" hidden></section>
+      <section id="library">
+        <div class="library-tools"><div id="filters" role="group" aria-label="Filter posts"><button data-filter="review" aria-pressed="true">To review</button><button data-filter="approved" aria-pressed="false">Approved</button><button data-filter="all" aria-pressed="false">All posts</button></div><input id="search" type="search" placeholder="Search post ID or caption" aria-label="Search post ID or caption"><button id="refresh">Refresh</button></div>
+        <p id="library-status" role="status"></p><div id="post-grid" class="post-grid"></div><button id="more" hidden>Load more posts</button>
+      </section>
+    </section>
+    <p id="feedback" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
