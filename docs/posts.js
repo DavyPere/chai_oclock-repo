@@ -1,4 +1,4 @@
-async function initialisePostWorkspace(root, {draftId = null, embedded = false} = {}) {
+async function initialisePostWorkspace(root, {draftId = null, embedded = false, canPair = true} = {}) {
 const API = 'https://jrdtelveihwusdtpgnks.supabase.co/functions/v1/review-dashboard-api';
 const SESSION_KEY = 'chai_oclock_review_session_v3';
 const byId = id => root.querySelector('#' + id);
@@ -44,6 +44,14 @@ async function withProgress(button, status, message, operation) {
 
 async function loadLibrary(append = false) {
   const data = await request('post-library', undefined, {offset:String(append ? offset : 0), ...(draftId ? {draft_id:draftId} : {})});
+  if (embedded) {
+    let page = data;
+    while (page.has_more) {
+      page = await request('post-library',undefined,{offset:String(data.items.length),draft_id:draftId});
+      data.items.push(...page.items);
+    }
+    data.has_more = false;
+  }
   posts = append ? [...posts,...data.items] : data.items;
   offset = append ? offset + data.items.length : data.items.length;
   groups = data.groups;
@@ -202,7 +210,11 @@ function mountDecision(post) {
     const payload={id:post.id,decision:button.value,reviewer:form.elements.reviewer.value.trim(),note:form.elements.note.value};
     void withProgress(button,form.querySelector('[role=status]'),'Saving post decision…',async()=>{
       const buttons=form.querySelectorAll('button');buttons.forEach(item=>item.disabled=true);
-      try {await request('post-decision',payload);await loadLibrary();}
+      try {
+        await request('post-decision',payload);
+        await loadLibrary();
+        if (embedded) document.dispatchEvent(new CustomEvent('chai-caption-updated'));
+      }
       finally {buttons.forEach(item=>item.disabled=false);updateApproval();}
     });
   };
@@ -278,6 +290,7 @@ async function loadHistory(id) {
   });
 }
 
+byId('new-post').disabled = !canPair;
 byId('new-post').onclick=()=>openComposer().catch(error=>{byId('composer').textContent=error.message;});
 byId('refresh').onclick=()=>withProgress(byId('refresh'),byId('feedback'),'Refreshing…',async()=>{await loadLibrary();byId('feedback').textContent='Posts refreshed.';});
 byId('more').onclick=()=>withProgress(byId('more'),byId('feedback'),'Loading older posts…',async()=>{await loadLibrary(true);byId('feedback').textContent='Older posts loaded.';});
@@ -292,7 +305,7 @@ async function start() {
   byId('workspace').hidden=false;
   if (sharingView) {
     document.title='Sharing history · Chai O’Clock Media';
-    root.querySelector('h1').textContent='Sharing history';
+    root.querySelector('.page-heading h1').textContent='Sharing history';
     root.querySelector('.page-heading p:last-child').textContent='Confirmed WhatsApp group shares for each caption and photograph.';
     byId('new-post').hidden=true;
     byId('filters').hidden=true;
@@ -303,7 +316,7 @@ async function start() {
       return;
     }
     await loadLibrary();
-    if (embedded && new URLSearchParams(location.search).get('attach') === '1') await openComposer();
+    if (embedded && canPair && new URLSearchParams(location.search).get('attach') === '1') await openComposer();
     if (!embedded && selectedId) {
       const post = posts.find(item => item.id === selectedId);
       if (post) location.replace('./?view=captions&caption='+encodeURIComponent(post.draft_id)+'&post='+encodeURIComponent(post.id));
@@ -314,7 +327,7 @@ await start();
 
 }
 
-export async function mountCaptionPostWorkspace(root, draftId) {
+export async function mountCaptionPostWorkspace(root, draftId, {canPair = true} = {}) {
   root.className = "caption-post-workspace";
   root.innerHTML = `<section id="access" hidden><p>Reviewer access expired. Reconnect from Settings.</p></section>
     <section id="workspace" hidden><div class="page-heading"><div><h2>Photo and final post approval</h2><p>Pair this exact caption revision with a photo before staging.</p></div><button id="new-post" class="primary">Attach a photo</button></div>
@@ -322,7 +335,7 @@ export async function mountCaptionPostWorkspace(root, draftId) {
     <section id="composer" class="panel" hidden></section><section id="detail" hidden></section>
     <section id="library" hidden><div id="filters"></div><input id="search" aria-label="Search pairs"><button id="refresh">Refresh</button><div id="post-grid"></div><p id="library-status"></p><button id="more" hidden>More</button></section></section>
     <p id="feedback" role="status" aria-live="polite"></p>`;
-  await initialisePostWorkspace(root, {draftId, embedded:true});
+  await initialisePostWorkspace(root, {draftId, embedded:true, canPair});
 }
 
 if (document.querySelector("body > main #post-grid")) void initialisePostWorkspace(document);
