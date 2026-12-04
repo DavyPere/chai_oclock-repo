@@ -58,9 +58,9 @@
 .workspace-settings .desk-bar:before{content:'Device notifications';font-weight:650}
 @media(max-width:760px){
  .workspace-shell{position:static;padding:12px 14px;gap:12px;flex-wrap:wrap}
- .workspace-main-links{order:3;flex-basis:100%;overflow:auto;justify-content:flex-start}
+ .workspace-main-links{order:3;flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
  .workspace-shell .workspace-logout{margin-left:auto}
- .workspace-shell .workspace-main-links a{font-size:14px;padding:10px 12px}
+ .workspace-shell .workspace-main-links a{font-size:13px;padding:10px 5px;white-space:normal;text-align:center}
  .workspace-context{padding:8px 14px 0}
  .workspace-cards{grid-template-columns:1fr}
  .workspace-columns{grid-template-columns:1fr}
@@ -70,3 +70,6 @@
  .caption-status-tabs a{white-space:nowrap}
  .workspace-back{padding:0 14px}
 }
+
+.caption-post-workspace,.workspace-back{scroll-margin-top:110px}
+@media(max-width:760px){.caption-post-workspace{scroll-margin-top:16px}}

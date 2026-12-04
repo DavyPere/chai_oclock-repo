@@ -31,9 +31,16 @@
   }
   const logout = navigation.querySelector('button');
   logout.hidden = !localStorage.getItem('chai_oclock_review_session_v3');
-  logout.onclick = () => {
-    localStorage.removeItem('chai_oclock_review_session_v3');
-    location.assign('./');
+  logout.onclick = async () => {
+    logout.disabled = true;
+    try {
+      await fetch('https://jrdtelveihwusdtpgnks.supabase.co/functions/v1/review-dashboard-api?action=logout', {
+        method:'POST', headers:{'x-chai-dashboard-session':localStorage.getItem('chai_oclock_review_session_v3') || ''},
+      });
+    } finally {
+      localStorage.removeItem('chai_oclock_review_session_v3');
+      location.assign('./');
+    }
   };
   const local = document.createElement('nav');
   local.className = 'workspace-context';
