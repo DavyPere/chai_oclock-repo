@@ -5,6 +5,7 @@ let manifestoOffset = 0;
 let manifestoRequestId = crypto.randomUUID();
 let manifestoPoll;
 let manifestoLoading = false;
+let commitmentRequestId = crypto.randomUUID();
 const manifestoElement = id => document.getElementById(id);
 
 async function manifestoApi(action, body, query = {}) {
@@ -186,6 +187,24 @@ manifestoElement('manifesto-commitment').onchange = () => { manifestoRequestId =
 manifestoElement('manifesto-count').onchange = () => { manifestoRequestId = crypto.randomUUID(); };
 manifestoElement('manifesto-refresh').onclick = () => loadManifestoWorkspace();
 manifestoElement('manifesto-more').onclick = () => loadManifestoWorkspace(true);
+manifestoElement('commitment-form').onsubmit = async event => {
+  event.preventDefault();
+  const topic = manifestoElement('manifesto-topic').value;
+  const text = manifestoElement('commitment-text').value.trim();
+  const status = manifestoElement('commitment-status');
+  const button = manifestoElement('commitment-save');
+  if (!topic || !text) { status.textContent = 'Choose a point and enter your commitment.'; return; }
+  button.disabled = true;
+  status.textContent = 'Saving commitment…';
+  try {
+    await manifestoApi('manifesto-commitment', {id: commitmentRequestId, manifesto_id: topic, text, language: manifestoElement('commitment-language').value});
+    commitmentRequestId = crypto.randomUUID();
+    manifestoElement('commitment-text').value = '';
+    status.textContent = 'Saved as a draft. Open Saved wording, send the commitment to review, then approve its exact wording. It will then appear in the commitment selector.';
+  } catch (error) { status.textContent = error.message; }
+  finally { button.disabled = false; }
+};
+manifestoElement('manifestoTab').addEventListener('click', () => loadManifestoWorkspace());
 manifestoElement('bankList').addEventListener('click', event => {
   const button = event.target.closest('[data-manifesto-message]');
   if (!button) return;
