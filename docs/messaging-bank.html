@@ -13,7 +13,7 @@
     .top,main{max-width:900px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
     .brand{font:italic 700 24px Georgia,serif}.sub{font-size:12px;color:#6a665f}.nav{display:flex;gap:8px;flex-wrap:wrap}
     .nav a,.small{display:inline-block;text-decoration:none;color:#34312d;background:#e8e5dd;border:0;border-radius:10px;padding:8px 10px;font:600 13px system-ui}
-    main{padding:16px 12px 80px}.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}.tabs button{border:0;border-radius:12px;padding:12px;font:700 14px system-ui;background:#e8e5dd}.tabs button.active{background:#171717;color:#fff}
+    main{padding:16px 12px 80px}.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}.tabs button{border:0;border-radius:12px;padding:12px;font:700 14px system-ui;background:#e8e5dd}.tabs button.active{background:#171717;color:#fff}
     .panel,.card{background:#fff;border:1px solid #dfdbd2;border-radius:20px;margin-bottom:16px;box-shadow:0 4px 18px rgba(0,0,0,.03)}
     .panel{padding:18px}.card{overflow:hidden}.body{padding:18px}h1,h2,h3{font-family:Georgia,serif}h2{margin:0 0 12px;font-size:23px}h3{margin:18px 0 8px;font-size:17px}
     label{display:block;font-size:12px;font-weight:700;color:#5f5a52;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.04em}
@@ -33,13 +33,14 @@
   <link rel="stylesheet" href="./assets/brand.css">
   <link rel="stylesheet" href="./assets/navigation.css">
   <script src="./navigation.js" defer></script>
+  <script src="./manifesto-captions.js" defer></script>
 </head>
 <body>
 <nav class="workspace-navigation" aria-label="Page navigation"><a data-workspace-back href="./?view=captions"><span aria-hidden="true">←</span> Back to captions</a><a href="./ideas.html">Caption ideas</a></nav>
 <header>
   <div class="top">
     <div><span class="chai-logo"><img src="./assets/chai-oclock-media.webp" width="600" height="750" alt="Chai O’Clock Media"></span><div class="sub">Messaging Bank</div></div>
-    <div class="nav"><a href="./">Review Queue</a><a href="./field-reports.html">Field Reports</a></div>
+    <div class="nav"><a href="./?view=captions">Captions</a><a href="./posts.html">Posts</a><a href="./field-reports.html">Field Reports</a></div>
   </div>
 </header>
 
@@ -53,13 +54,30 @@
 
   <section id="app" class="hidden">
     <div class="tabs">
-      <button id="newTab" class="active" onclick="switchTab('new')">Add Wording</button>
-      <button id="bankTab" onclick="switchTab('bank')">Review Bank</button>
+      <button id="manifestoTab" class="active" onclick="switchTab('manifesto')">Create captions</button>
+      <button id="newTab" onclick="switchTab('new')">Add wording</button>
+      <button id="bankTab" onclick="switchTab('bank')">Saved wording</button>
     </div>
 
-    <section id="newPanel" class="panel">
+    <section id="manifestoPanel">
+      <section class="panel">
+        <h1>Manifesto captions</h1>
+        <p>Choose a manifesto point and an approved commitment. Review the captions first, then attach a picture.</p>
+        <form id="manifesto-form">
+          <label for="manifesto-topic">Manifesto point</label><select id="manifesto-topic" required><option value="">Loading topics…</option></select>
+          <label for="manifesto-commitment">Approved commitment</label><select id="manifesto-commitment" required></select>
+          <div id="manifesto-source" class="textBlock"></div>
+          <div class="grid2"><div><label for="manifesto-count">Captions to create</label><select id="manifesto-count"><option value="2">Two captions</option><option value="1">One caption</option></select></div></div>
+          <button id="manifesto-generate" class="primary" type="submit">Create captions</button>
+          <p id="manifesto-progress" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+      <section aria-label="Manifesto caption requests"><div class="toolbar"><h2>Your caption drafts</h2><button id="manifesto-refresh" class="small">Refresh</button></div><p id="manifesto-list-status" role="status"></p><div id="manifesto-results"></div><button id="manifesto-more" class="secondary hidden">Load older requests</button></section>
+    </section>
+
+    <section id="newPanel" class="panel hidden">
       <h2 id="formTitle">Add wording</h2>
-      <p class="hint">This page stores wording exactly as entered. It does not generate or rewrite campaign language. Approved wording is locked; if it is edited later, it automatically returns to Draft. For approved DP Message Bank items, <strong>Create Hero Draft</strong> pairs the saved wording with the official fixed Hero image and sends the combination to your private review queue. No automatic publishing.</p>
+      <p class="hint">Save source wording here for editorial review. Approved commitments can be used in the Create captions tab. Choose a picture after reviewing the generated caption. Editing approved wording returns it to Draft.</p>
       <input id="editId" type="hidden">
 
       <div class="grid2">
@@ -100,7 +118,7 @@
         </div>
       </div>
 
-      <label>Exact poster wording</label>
+      <label>Exact commitment or source wording</label>
       <textarea id="exactText" placeholder="Enter the exact wording you want stored."></textarea>
 
       <label>Exact caption (optional)</label>
@@ -120,7 +138,7 @@
       </div>
 
       <div class="section">
-        <h3>Design administration</h3>
+        <h3>Optional notes for later</h3>
         <div class="grid2">
           <div><label>Template key (optional)</label><input id="templateKey" placeholder="e.g. user_update_01"></div>
           <div><label>Image guidance (optional)</label><input id="imageGuidance" placeholder="User-provided art direction or asset note"></div>
@@ -187,10 +205,10 @@ async function api(action,options={}){
 }
 
 function switchTab(tab){
-  document.getElementById("newPanel").classList.toggle("hidden",tab!=="new");
-  document.getElementById("bankPanel").classList.toggle("hidden",tab!=="bank");
-  document.getElementById("newTab").classList.toggle("active",tab==="new");
-  document.getElementById("bankTab").classList.toggle("active",tab==="bank");
+  for(const [key,panel,button] of [["manifesto","manifestoPanel","manifestoTab"],["new","newPanel","newTab"],["bank","bankPanel","bankTab"]]){
+    document.getElementById(panel).classList.toggle("hidden",tab!==key);
+    document.getElementById(button).classList.toggle("active",tab===key);
+  }
   if(tab==="bank")loadBank();
 }
 
@@ -285,8 +303,8 @@ function card(item){
   ];
   if(item.status==="draft")actions.push('<button class="secondary" onclick="setStatus(\''+item.id+'\',\'review\')">Send to Review</button>');
   if(item.status==="review")actions.push('<button class="secondary" onclick="setStatus(\''+item.id+'\',\'approved\')">Approve wording</button>','<button class="secondary" onclick="setStatus(\''+item.id+'\',\'draft\')">Return to Draft</button>');
-  if(item.status==="approved" && String(item.message_id||"").startsWith("DP-")) {
-    actions.push('<button class="secondary" onclick="createHeroDraft(\''+item.id+'\')">Create Hero Draft</button>');
+  if(item.status==="approved" && item.wording_locked && item.manifesto_pair_key) {
+    actions.push('<button class="secondary" data-manifesto-message="'+item.id+'">Create captions · photo later</button>');
   }
   if(item.status==="approved")actions.push('<button class="secondary" onclick="setStatus(\''+item.id+'\',\'paused\')">Pause</button>');
   if(item.status==="paused")actions.push('<button class="secondary" onclick="setStatus(\''+item.id+'\',\'approved\')">Re-approve</button>','<button class="danger" onclick="setStatus(\''+item.id+'\',\'retired\')">Retire</button>');
@@ -353,24 +371,6 @@ function editItem(id){
   claimTypeChanged();switchTab("new");scrollTo({top:0,behavior:"smooth"});
 }
 
-async function createHeroDraft(id){
-  const item=items.find(i=>i.id===id);
-  if(!item||item.status!=="approved"){alert("Only approved Message Bank wording can become a Hero draft.");return;}
-  if(!confirm("Create a private Hero-image draft using the approved wording from "+(item.message_id||item.internal_label)+"? The post will require approval before publication."))return;
-  const channel=(Array.isArray(item.eligible_channels)&&item.eligible_channels.includes("FB"))?"FB":
-    (Array.isArray(item.eligible_channels)?item.eligible_channels.find(v=>["WA","IG"].includes(v)):"FB")||"FB";
-  const {res,body}=await api("message-bank-hero-draft",{
-    method:"POST",body:JSON.stringify({message_bank_item_id:id,channel})
-  });
-  if(!res.ok){
-    alert(body.message||body.error||"Could not create Hero draft.");
-    return;
-  }
-  const d=body.draft||{};
-  alert((d.reused_existing?"Existing Hero draft found: ":"Hero draft created: ")+
-    (d.creative_asset_code||"Creative queued")+
-    ". Open the Review Queue to view the poster and caption.");
-}
 
 async function setStatus(id,status){
   const note=status==="approved"?"Wording approved in Messaging Bank.":null;

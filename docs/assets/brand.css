@@ -47,3 +47,31 @@ html, body { color: var(--chai-black); }
 @media (max-width: 480px) {
   .chai-logo { width: 105px; }
 }
+
+/* Shared workspace typography and controls. */
+:root { --chai-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+html body, body.caption-workspace, body :is(h1,h2,h3,h4,p,label,input,textarea,select,button,a,summary),
+.caption-workspace .desk-main :is(h1,h2,h3,button,input,textarea,select),
+.caption-workspace #deskEvents span, .desk-row time, .desk-side small {
+  font-family: var(--chai-font);
+}
+body { background:#f4f5f6; }
+body :is(h1,h2,h3,h4) { color:var(--chai-black); font-style:normal; line-height:1.25; letter-spacing:-.025em; }
+body h1 { font-size:clamp(28px,4vw,40px); }
+body h2 { font-size:24px; }
+body h3 { font-size:18px; }
+body :is(button,.button,.small,.nav a) { min-height:44px; border-radius:10px; font-size:14px; }
+body :is(input,textarea,select) { font-size:16px; border-color:#dfe2e5; border-radius:10px; }
+body :is(.panel,.card,.gate) { border-color:#dfe2e5; border-radius:16px; }
+body .primary { background:var(--chai-red); color:var(--chai-white); }
+body .tabs button.active { background:var(--chai-red); color:var(--chai-white); }
+.caption-workspace .review-grid .approve { background:var(--chai-red); color:var(--chai-white); }
+body :focus-visible { outline:3px solid var(--chai-red); outline-offset:3px; }
+.manifesto-caption { white-space:pre-wrap; line-height:1.65; overflow-wrap:anywhere; font-size:17px; }
+.manifesto-progress { display:flex; align-items:center; gap:10px; }
+.manifesto-spinner { display:inline-block; flex:none; width:18px; height:18px; border:2px solid #e4e4e4; border-top-color:var(--chai-red); border-radius:50%; animation:chai-spin 1s linear infinite; }
+.manifesto-results-card { margin-bottom:20px; }
+.manifesto-results-card .actions a { display:inline-flex; align-items:center; min-height:44px; padding:10px 12px; border:1px solid #dfe2e5; border-radius:10px; color:var(--chai-red); text-decoration:none; }
+@keyframes chai-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .manifesto-spinner { animation:none; } }
+@media(max-width:620px) { body .tabs { grid-template-columns:1fr; } }

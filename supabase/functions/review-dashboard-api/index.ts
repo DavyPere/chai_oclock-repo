@@ -5,6 +5,7 @@ import { generateCaption, createRestStore } from "../caption-generation-v2/capti
 import { createCaptionProvider } from "../caption-generation-v2/ai-providers.mjs";
 import { handlePostReview } from "./post-review.ts";
 import { handleCaptionLibrary } from "./caption-library.ts";
+import { handleManifestoCaptions } from "./manifesto-captions.ts";
 
 async function startCaptionRework(supabase:ReturnType<typeof admin>,id:string) {
   const {data:attempt,error}=await supabase.rpc("caption_start_rework",{p_id:id});
@@ -471,6 +472,15 @@ Deno.serve(async (req: Request) => {
   const session = await authenticate(req, supabase);
   if (!session) {
     return json(req, 401, { error: "unauthorized" });
+  }
+
+  if (action.startsWith("manifesto-")) {
+    try {
+      const result = await handleManifestoCaptions(req, action, supabase, session, task => EdgeRuntime.waitUntil(task));
+      return json(req, result.status, result.body);
+    } catch {
+      return json(req, 500, {error: "Manifesto captions are unavailable. Try again."});
+    }
   }
 
   if (action.startsWith("idea-") || action === "caption-delete") {
