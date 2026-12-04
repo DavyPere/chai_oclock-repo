@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#E5030E">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://jrdtelveihwusdtpgnks.supabase.co blob:; connect-src 'self' https://jrdtelveihwusdtpgnks.supabase.co; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Today · Chai O’Clock Media</title>
+  <link rel="stylesheet" href="./assets/posts.css">
+  <link rel="stylesheet" href="./assets/brand.css?v=20261204-manifesto">
+  <link rel="stylesheet" href="./assets/navigation.css?v=20261204-workspace">
+  <link rel="manifest" href="./caption.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/chai-app-192.png">
+  <script src="./navigation.js?v=20261204-workspace" defer></script>
+  <script src="./workspace.js?v=20261204-workspace" type="module"></script>
+</head>
+<body>
+  <nav class="workspace-navigation"></nav>
+  <main>
+    <section id="access" class="panel" hidden><h1>Reviewer access</h1><p>Connect this browser using your one-time reviewer setup link.</p><a class="button" href="./">Open reviewer access</a></section>
+    <section id="workspace" hidden>
+      <header class="page-heading"><div><h1 id="title">Today</h1><p id="intro">Prepare, review and stage your WhatsApp posts.</p></div><a class="button primary" href="./workspace.html?section=create" id="create-caption">Create captions</a></header>
+      <p id="status" class="workspace-status" role="status" aria-live="polite"></p>
+      <section id="create" hidden>
+        <div class="workspace-cards">
+          <a class="workspace-card" href="./messaging-bank.html"><h2>Manifesto commitment</h2><p>Choose an approved topic and commitment, then generate captions for review.</p></a>
+          <a class="workspace-card" href="./ideas.html"><h2>Caption idea</h2><p>Save a topic, details and source links for editorial preparation.</p></a>
+          <a class="workspace-card" href="./field-reports.html"><h2>Activity or field report</h2><p>Record an activity, supporting sources and photographs.</p></a>
+        </div>
+        <section class="panel"><h2>Recent caption requests</h2><p id="request-status" role="status">Loading requests…</p><ul id="requests" class="workspace-list"></ul><a href="./messaging-bank.html">Open all manifesto requests</a></section>
+      </section>
+      <section id="today">
+        <div id="metrics" class="workspace-cards" aria-label="Work awaiting attention"></div>
+        <section id="daily" class="panel"><h2>Daily preparation</h2><p>Loading today’s request…</p></section>
+        <div class="workspace-columns">
+          <section class="panel"><h2>Next to review</h2><ul id="review-list" class="workspace-list"></ul><a href="./?view=captions#pending">Open review queue</a></section>
+          <section class="panel"><h2>Recent approved posts</h2><p class="muted">Open a post to stage it or record confirmed group shares.</p><ul id="ready-list" class="workspace-list"></ul><a href="./posts.html">Open caption and photo pairs</a></section>
+        </div>
+        <button id="refresh">Refresh workspace</button>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

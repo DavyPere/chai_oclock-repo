@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Chai O’Clock Media · Caption Studio",
-  "short_name": "Caption Studio",
-  "start_url": "./?view=captions#pending",
+  "name": "Chai O’Clock Media",
+  "short_name": "Chai O’Clock",
+  "start_url": "./workspace.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#FFFFFF",
