@@ -86,8 +86,15 @@ export async function handleManifestoCaptions(req: Request, action: string, db: 
     if (drafts.error) throw Error('drafts_unavailable');
     return reply(200, {options: options.data, requests: requests.data, drafts: drafts.data, has_more: requests.data.length === 20});
   }
-  if (!['manifesto-generate', 'manifesto-retry'].includes(action) || req.method !== 'POST') return reply(404, {error: 'Not found.'});
+  if (!['manifesto-generate', 'manifesto-retry', 'manifesto-commitment'].includes(action) || req.method !== 'POST') return reply(404, {error: 'Not found.'});
   const body = await req.json().catch(() => null);
+  if (action === 'manifesto-commitment') {
+    if (!body || ![body.id, body.manifesto_id].every(value => typeof value === 'string' && validId.test(value)) ||
+        typeof body.text !== 'string' || !body.text.trim() || body.text.length > 5000 || !['en', 'sw'].includes(body.language)) return reply(400, {error: 'Choose a point and enter a commitment up to 5,000 characters.'});
+    const {data, error} = await db.rpc('manifesto_commitment_create', {p_request: body.id, p_manifesto: body.manifesto_id,
+      p_text: body.text.trim(), p_language: body.language, p_session: session.id});
+    return error ? reply(409, {error: 'The commitment could not be saved. Refresh before trying again.'}) : reply(201, {message_id: data});
+  }
   if (!body || ![body.id, body.manifesto_id, body.message_id].every(value => typeof value === 'string' && validId.test(value)) ||
       typeof body.revision !== 'string' || !validRevision.test(body.revision) || ![1, 2].includes(body.count)) return reply(400, {error: 'Choose a manifesto point and an approved commitment.'});
   if (!Deno.env.get('GEMINI_API_KEY')) return reply(503, {error: 'Gemini is unavailable. The caption request has not started.'});

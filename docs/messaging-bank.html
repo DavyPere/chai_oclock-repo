@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="./assets/brand.css?v=20261204-manifesto">
   <link rel="stylesheet" href="./assets/navigation.css">
   <script src="./navigation.js" defer></script>
-  <script src="./manifesto-captions.js" defer></script>
+  <script src="./manifesto-captions.js?v=20261204-commitments" defer></script>
 </head>
 <body>
 <nav class="workspace-navigation" aria-label="Page navigation"><a data-workspace-back href="./?view=captions"><span aria-hidden="true">←</span> Back to captions</a><a href="./ideas.html">Caption ideas</a></nav>
@@ -72,6 +72,17 @@
           <p id="manifesto-progress" role="status" aria-live="polite"></p>
         </form>
       </section>
+      <details class="panel">
+        <summary>Write a fuller commitment for this point</summary>
+        <form id="commitment-form">
+          <p>The commitment will be linked to the manifesto point selected above and saved for wording review.</p>
+          <label for="commitment-text">Your proposed commitment</label>
+          <textarea id="commitment-text" maxlength="5000" required placeholder="What do you commit to doing under this manifesto point?"></textarea>
+          <label for="commitment-language">Language</label><select id="commitment-language"><option value="en">English</option><option value="sw">Swahili</option></select>
+          <button id="commitment-save" class="primary" type="submit">Save commitment for review</button>
+          <p id="commitment-status" role="status" aria-live="polite"></p>
+        </form>
+      </details>
       <section aria-label="Manifesto caption requests"><div class="toolbar"><h2>Your caption drafts</h2><button id="manifesto-refresh" class="small">Refresh</button></div><p id="manifesto-list-status" role="status"></p><div id="manifesto-results"></div><button id="manifesto-more" class="secondary hidden">Load older requests</button></section>
     </section>
 
