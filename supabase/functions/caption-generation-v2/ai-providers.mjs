@@ -48,11 +48,14 @@ export function createGeminiCompleter({key, request = fetch}) {
     if (!response.ok) throw Error("model_request_failed_" + response.status);
     const data = await response.json();
     const candidates = data?.candidates;
-    if (!Array.isArray(candidates) || candidates.length !== 1 ||
-        candidates[0]?.finishReason !== "STOP") throw Error("model_incomplete");
+    if (!Array.isArray(candidates) || candidates.length !== 1 || candidates[0]?.finishReason !== "STOP") {
+      const reason = String(candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "NO_CANDIDATE")
+        .replace(/[^A-Z_]/g, "").slice(0, 40);
+      throw Error("model_incomplete_" + (reason || "UNKNOWN"));
+    }
     const parts = candidates[0]?.content?.parts;
     if (!Array.isArray(parts) || parts.length !== 1 ||
-        typeof parts[0]?.text !== "string") throw Error("invalid_model_response");
+        typeof parts[0]?.text !== "string") throw Error("invalid_model_response_parts");
     try { return JSON.parse(parts[0].text); }
     catch { throw Error("invalid_model_response"); }
   };

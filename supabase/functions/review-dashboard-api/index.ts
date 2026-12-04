@@ -6,6 +6,7 @@ import { createCaptionProvider } from "../caption-generation-v2/ai-providers.mjs
 import { handlePostReview } from "./post-review.ts";
 import { handleCaptionLibrary } from "./caption-library.ts";
 import { handleManifestoCaptions } from "./manifesto-captions.ts";
+import { retryReworkCapacity } from "./rework-retry.mjs";
 
 async function startCaptionRework(supabase:ReturnType<typeof admin>,id:string) {
   const {data:attempt,error}=await supabase.rpc("caption_start_rework",{p_id:id});
@@ -35,7 +36,8 @@ async function runCaptionRework(supabase:ReturnType<typeof admin>,id:string,atte
     await setStage("checking_sources");
     const {data:sourceIds,error:sourceError}=await supabase.rpc("caption_rework_source_ids",{p_id:id});
     if(sourceError||!sourceIds?.length) throw Error("verified_sources_unavailable");
-    const model=createCaptionProvider({provider:"gemini",geminiApiKey:Deno.env.get("GEMINI_API_KEY")});
+    const model=createCaptionProvider({provider:"gemini",model:"gemini-3.1-flash-lite",geminiApiKey:Deno.env.get("GEMINI_API_KEY"),
+      request:(url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(25000)})});
     const db=createRestStore({url:Deno.env.get("SUPABASE_URL"),key:Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")});
     await setStage("generating");
     await generateCaption({
@@ -61,9 +63,16 @@ async function runCaptionRework(supabase:ReturnType<typeof admin>,id:string,atte
           instructions+="\nWrite in David Pere’s authorised voice about his documented manifesto commitment. Use first person when the review asks for a personal voice. Follow an explicit reviewer request for another voice or person. Speak naturally to one reader.";
         }
         instructions+="\nApply the reviewer’s requested tone, voice and structure to the supported content. Use the prior caption and review note as editorial context. Use only the verified sources for factual reporting. Preserve exact proposal names and distinguish plans from current conditions. A separately sourced proposal can be described as a proposed action, with its own attribution. If part of the request introduces an unsupported current condition, omit that condition, return a revised draft using the supported commitment, and explain the omitted detail in uncertainties. Return hold only when the verified material cannot support any meaningful revision. Do not discard supported tone or commitment changes because an optional detail lacks verification.";
-        const reply=await model.complete({...args,instructions,
+        let reply=await retryReworkCapacity(()=>model.complete({...args,instructions,
           input:JSON.stringify({...JSON.parse(args.input),revision_request:decision.note,previous_caption:draft.result.caption}),
-        });
+        }),()=>setStage("retrying_provider"));
+        if(reply.disposition==="draft") {
+          await setStage("checking_revision");
+          reply=await retryReworkCapacity(()=>model.complete({...args,
+            instructions:instructions+"\nPerform a final source-grounding review of caption_to_check. Use only the verified source facts and corrections supplied in this request. Preserve the supported commitment and personal voice. Remove every claim about existing infrastructure, current use, past construction or present conditions that the sources do not establish. A proposed action establishes intention only. In particular, a proposal to equip ICT hubs does not establish that those hubs are already built, unused or underutilised. Return a corrected draft with supported source-linked claims, and record any unsupported details removed in uncertainties. Do not preserve a factual claim merely because it appeared in caption_to_check. Return hold only if no meaningful supported caption remains.",
+            input:JSON.stringify({...JSON.parse(args.input),caption_to_check:reply.caption}),
+          }),()=>setStage("retrying_provider"));
+        }
         if(reply.disposition!=="draft") {
           holdReason=Array.isArray(reply.uncertainties)?reply.uncertainties.join(" ").slice(0,1500):"Verified source details are needed.";
           throw Error("rework_held");
@@ -74,13 +83,14 @@ async function runCaptionRework(supabase:ReturnType<typeof admin>,id:string,atte
   } catch(error) {
     const message=error instanceof Error?error.message:"internal_error";
     if(message==="rework_cancelled") return;
-    const code=message.includes("429")?"quota_reached":message==="rework_held"?"needs_sources":
+    const code=/^model_request_failed_50[0234]$/.test(message)?"provider_busy":message.includes("429")?"quota_reached":message==="rework_held"?"needs_sources":
       message.includes("403")||message.includes("401")?"provider_auth_failed":
       message.includes("context_changed")||message==="rework_changed"?"context_changed":
       message.includes("verified_sources")?"sources_unavailable":
       message.includes("database_request")?"database_unavailable":
       message.includes("model_")||message.includes("invalid_model")?"model_response_failed":"generation_failed";
-    await supabase.from("caption_rework").update({status:"failed",stage,error_code:code,error_detail:holdReason||null,
+    const diagnostic=/^(model_|invalid_model_)[a-zA-Z_0-9]+$/.test(message)?message:null;
+    await supabase.from("caption_rework").update({status:"failed",stage,error_code:code,error_detail:holdReason||diagnostic,
       next_retry_at:code==="quota_reached"?new Date(Date.now()+60000).toISOString():null,updated_at:new Date().toISOString()})
       .eq("original_id",id).eq("attempt_id",attempt).eq("status","working");
     console.warn("caption_rework_failed",code,stage);
