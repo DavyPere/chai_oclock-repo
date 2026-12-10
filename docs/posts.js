@@ -113,6 +113,8 @@ function renderLibrary() {
 }
 
 async function openComposer() {
+  if (composerObjectUrl) URL.revokeObjectURL(composerObjectUrl);
+  composerObjectUrl = undefined;
   byId('composer').hidden = false;
   byId('composer').textContent = 'Loading captions and photos…';
   byId('composer').scrollIntoView({behavior:'smooth',block:'start'});
@@ -131,12 +133,31 @@ async function openComposer() {
     byId('composer').innerHTML = '<h2>No eligible captions yet</h2><p>A draft needs current verified sources before it can be paired for review.</p><a href="./?view=captions">Open caption review</a>';
     return;
   }
-  byId('composer').innerHTML = '<h2>Pair a caption and photo</h2><form id="pair-form"><label>Caption<select name="draft" required>'+captions.map((item,index)=>'<option value="'+item.id+'">'+escapeHtml((index+1)+'. '+item.result.caption.slice(0,110))+'</option>').join('')+'</select></label><label>Upload a photo<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><p class="muted">Or choose an uploaded photograph.</p><div class="photo-options">'+photos.items.map((photo,index)=>'<button type="button" data-asset="'+photo.id+'" aria-pressed="false"><img src="'+escapeHtml(photo.url)+'" alt="Choose uploaded photo '+(index+1)+'" loading="lazy"></button>').join('')+'</div><div class="composer-preview"><img hidden alt="Selected photo for this post"><p class="full-caption"></p></div><label class="check"><input type="checkbox" name="cleared" required> I confirm the selected photo is cleared to use.</label><div class="button-row"><button class="primary" type="submit">Save pair for review</button><button id="cancel-pair" type="button">Cancel</button></div><p role="status"></p></form>';
+  byId('composer').innerHTML = '<form id="pair-form"><div class="card-top"><h2>Pair a caption and photo</h2><button id="cancel-pair" type="button">Cancel</button></div><label>Caption<select name="draft" required>'+captions.map((item,index)=>'<option value="'+item.id+'">'+escapeHtml((index+1)+'. '+item.result.caption.slice(0,110))+'</option>').join('')+'</select></label><label>Upload a photo<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><p class="muted">Or choose an uploaded photograph.</p><div class="photo-options">'+photos.items.map((photo,index)=>'<button type="button" data-asset="'+photo.id+'" aria-pressed="false"><img src="'+escapeHtml(photo.url)+'" alt="Choose uploaded photo '+(index+1)+'" loading="lazy"></button>').join('')+'</div><button id="clear-photo" type="button" hidden>Cancel photo selection</button><div class="composer-preview"><img hidden alt="Selected photo for this post"><p class="full-caption"></p></div><label class="check"><input type="checkbox" name="cleared" required> I confirm the selected photo is cleared to use.</label><div class="button-row"><button class="primary" type="submit">Save pair for review</button></div><p role="status"></p></form>';
   const form = byId('pair-form');
   const status = form.querySelector('[role=status]');
   const image = form.querySelector('.composer-preview img');
   const caption = form.querySelector('.full-caption');
   let assetId, localPhoto;
+  const clearPhoto = byId('clear-photo');
+  function clearPhotoSelection() {
+    if (composerObjectUrl) URL.revokeObjectURL(composerObjectUrl);
+    composerObjectUrl = undefined;
+    assetId = null;
+    localPhoto = null;
+    form.elements.photo.value = '';
+    image.removeAttribute('src');
+    image.hidden = true;
+    clearPhoto.hidden = true;
+    form.elements.cleared.checked = false;
+    for (const choice of form.querySelectorAll('[data-asset]')) choice.setAttribute('aria-pressed', 'false');
+    status.textContent = '';
+  }
+  clearPhoto.onclick = () => {
+    clearPhotoSelection();
+    form.elements.photo.focus();
+    status.textContent = 'Photo selection cancelled. Choose another photo.';
+  };
   function updateCaption() { caption.textContent = captions.find(item=>item.id===form.elements.draft.value).result.caption; }
   form.elements.draft.onchange = updateCaption;
   const requestedDraft = draftId || new URLSearchParams(location.search).get('draft');
@@ -145,6 +166,9 @@ async function openComposer() {
   if (embedded) form.elements.draft.closest('label').hidden = true;
   for (const button of form.querySelectorAll('[data-asset]')) button.onclick = () => {
     if (composerObjectUrl) URL.revokeObjectURL(composerObjectUrl);
+    composerObjectUrl = undefined;
+    clearPhoto.hidden = false;
+    status.textContent = '';
     assetId=button.dataset.asset; localPhoto=null; form.elements.photo.value='';
     image.src=photos.items.find(photo=>photo.id===assetId).url; image.hidden=false;
     for (const choice of form.querySelectorAll('[data-asset]')) choice.setAttribute('aria-pressed',String(choice===button));
@@ -152,14 +176,22 @@ async function openComposer() {
   };
   form.elements.photo.onchange = () => {
     const file=form.elements.photo.files[0];
-    assetId=null; localPhoto=null; image.hidden=true; form.elements.cleared.checked=false;
+    assetId=null; localPhoto=null; image.hidden=true; image.removeAttribute('src'); form.elements.cleared.checked=false;
+    clearPhoto.hidden = true;
+    status.textContent = '';
     for (const choice of form.querySelectorAll('[data-asset]')) choice.setAttribute('aria-pressed','false');
     if (composerObjectUrl) URL.revokeObjectURL(composerObjectUrl);
+    composerObjectUrl = undefined;
     if (!file) return;
     if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>12*1024*1024) {status.textContent='Choose a JPEG, PNG or WebP photo up to 12 MB.';return;}
     localPhoto=file; composerObjectUrl=URL.createObjectURL(file); image.src=composerObjectUrl; image.hidden=false;
+    clearPhoto.hidden = false;
   };
-  byId('cancel-pair').onclick = () => { byId('composer').hidden=true; if(composerObjectUrl)URL.revokeObjectURL(composerObjectUrl); };
+  byId('cancel-pair').onclick = () => {
+    clearPhotoSelection();
+    byId('composer').hidden = true;
+    byId('new-post').focus();
+  };
   form.onsubmit = event => {
     event.preventDefault();
     if ((!assetId && !localPhoto) || !image.complete || !image.naturalWidth) {status.textContent='Choose a photograph and wait for its preview.';return;}
